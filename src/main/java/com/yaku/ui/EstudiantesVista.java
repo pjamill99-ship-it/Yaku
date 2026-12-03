@@ -22,6 +22,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.stage.FileChooser;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -29,6 +30,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.SVGPath;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.Optional;
 
 /**
@@ -114,8 +117,12 @@ public class EstudiantesVista extends VBox {
         Button registrar = new Button("+ Registrar alumno");
         registrar.getStyleClass().add("btn-primary");
         registrar.setOnAction(e -> registrarEstudiante());
+        Button exportar = new Button("Exportar padrón");
+        exportar.setOnAction(e -> exportarPadron());
+        Button importar = new Button("Importar padrón");
+        importar.setOnAction(e -> importarPadron());
 
-        HBox fila = new HBox(16, textos, espaciador, registrar);
+        HBox fila = new HBox(10, textos, espaciador, exportar, importar, registrar);
         fila.setAlignment(Pos.BOTTOM_LEFT);   // align-items:flex-end del prototipo
         return fila;
     }
@@ -328,7 +335,8 @@ public class EstudiantesVista extends VBox {
         cuerpo.getChildren().add(relleno);
 
         int total = servicio.cantidad();
-        subtitulo.setText("Alta, búsqueda y edición · " + total + " registrados"
+        subtitulo.setText("Alta, búsqueda y edición · " + total + " registrados · índice ABB de altura "
+                + servicio.indicePorNombre().altura()
                 + (filtroPrograma == null ? "" : " · programa «" + filtroPrograma.getNombre() + "»: " + lista.length));
     }
 
@@ -402,6 +410,74 @@ public class EstudiantesVista extends VBox {
         } catch (RepositorioException ex) {
             error("No se pudo eliminar el estudiante", ex.getMessage());
         }
+    }
+
+    // ---- Padron (ABB → archivo de texto) -----------------------------------
+
+    /**
+     * Exporta el padron eligiendo el recorrido del ABB. El preorden es el
+     * recomendado: al reimportarlo se reconstruye el mismo indice.
+     */
+    private void exportarPadron() {
+        ComboBox<EstudianteService.Recorrido> recorrido = new ComboBox<>();
+        recorrido.getItems().addAll(EstudianteService.Recorrido.values());
+        recorrido.setValue(EstudianteService.Recorrido.PREORDEN);
+        Label ayuda = new Label("Preorden: al reimportarlo reconstruye el MISMO índice (misma forma y altura).\n"
+                + "Inorden: listado alfabético para imprimir; reimportarlo degenera el árbol en una lista.\n"
+                + "Postorden: cada alumno después de sus subárboles (la raíz queda al final).");
+        ayuda.getStyleClass().add("muted");
+        VBox contenido = new VBox(10, new HBox(10, new Label("Recorrido:"), recorrido), ayuda);
+        contenido.setPadding(new Insets(16));
+        Dialog<ButtonType> d = new Dialog<>();
+        d.setTitle("Exportar padrón");
+        d.setHeaderText("Exportar el padrón de alumnos a un archivo .txt");
+        d.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+        d.getDialogPane().setContent(contenido);
+        if (d.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
+            return;
+        }
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Guardar padrón");
+        fc.setInitialFileName("padron-" + recorrido.getValue().name().toLowerCase() + ".txt");
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Texto", "*.txt"));
+        File f = fc.showSaveDialog(getScene() == null ? null : getScene().getWindow());
+        if (f == null) {
+            return;
+        }
+        try {
+            int n = servicio.exportarPadron(f.toPath(), recorrido.getValue());
+            info("Padrón exportado", n + " alumno(s) escritos en " + f.getName()
+                    + " en " + recorrido.getValue().name().toLowerCase() + ".");
+        } catch (IOException ex) {
+            error("No se pudo exportar el padrón", ex.getMessage());
+        }
+    }
+
+    /** Importa un padron: reconstruye el ABB insertando en el orden del archivo. */
+    private void importarPadron() {
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Importar padrón");
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Texto", "*.txt"));
+        File f = fc.showOpenDialog(getScene() == null ? null : getScene().getWindow());
+        if (f == null) {
+            return;
+        }
+        try {
+            EstudianteService.Importacion r = servicio.importarPadron(f.toPath());
+            panelProgramas.refrescar();
+            refrescar();
+            info("Padrón importado", r.leidos() + " alumno(s) leídos; " + r.restaurados()
+                    + " restaurado(s) en la base de datos.\nÍndice ABB reconstruido en el orden del archivo: altura "
+                    + r.alturaAntes() + " → " + r.alturaDespues() + ".");
+        } catch (IOException | RepositorioException ex) {
+            error("No se pudo importar el padrón", ex.getMessage());
+        }
+    }
+
+    private void info(String encabezado, String detalle) {
+        Alert a = new Alert(Alert.AlertType.INFORMATION, detalle, ButtonType.OK);
+        a.setHeaderText(encabezado);
+        a.showAndWait();
     }
 
     // ---- Auxiliares de UI --------------------------------------------------

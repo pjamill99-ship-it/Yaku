@@ -23,7 +23,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -190,6 +193,49 @@ class RepositoriosH2IntegracionTest {
         assertEquals(2, r.saldo());
         assertEquals(0, as.historialDe("EST002").tamanio());              // alumno sin asistencias
         assertNull(as.historialDe("EST002").actual());
+    }
+
+    private static String[] ids(Estudiante[] arr) {
+        String[] r = new String[arr.length];
+        for (int i = 0; i < arr.length; i++) {
+            r[i] = arr[i].getId();
+        }
+        return r;
+    }
+
+    @Test
+    @DisplayName("Padron del ABB (exportar/importar) || 7 alumnos; exportar en preorden, eliminar uno de la BD, importar en un servicio nuevo; luego exportar e importar en inorden || preorden y altura identicos, 1 alumno restaurado; el inorden degenera el ABB (altura 7)")
+    void padronPreorden(@TempDir Path dir) throws Exception {
+        SuscripcionService ss = new SuscripcionService(suscripciones);
+        EstudianteService es = new EstudianteService(estudiantes, ss, asistencias, horarios);
+        es.registrar("Lucía", "Mendoza", "1");
+        es.registrar("Ana", "Abad", "2");
+        es.registrar("Raúl", "Torres", "3");
+        es.registrar("Pía", "Flores", "4");
+        es.registrar("Iván", "Vargas", "5");
+        String[] preorden = ids(es.indicePorNombre().preorden());
+        int altura = es.indicePorNombre().altura();
+        assertEquals(7, preorden.length);
+
+        Path archivo = dir.resolve("padron.txt");
+        assertEquals(7, es.exportarPadron(archivo, EstudianteService.Recorrido.PREORDEN));
+        assertTrue(Files.readAllLines(archivo).get(2).startsWith(preorden[0] + "|"));   // la raiz primero
+        assertEquals(EstudianteService.ResultadoEliminacion.ELIMINADO, es.eliminar("EST006"));   // Flores
+
+        EstudianteService otro = new EstudianteService(estudiantes, ss, asistencias, horarios);   // indice por medianas
+        EstudianteService.Importacion imp = otro.importarPadron(archivo);
+        assertEquals(7, imp.leidos());
+        assertEquals(1, imp.restaurados());
+        assertNotNull(estudiantes.buscarPorId("EST006"));
+        assertArrayEquals(preorden, ids(otro.indicePorNombre().preorden()));             // misma forma
+        assertEquals(altura, otro.indicePorNombre().altura());
+
+        Path alfabetico = dir.resolve("inorden.txt");
+        otro.exportarPadron(alfabetico, EstudianteService.Recorrido.INORDEN);
+        assertEquals(7, otro.importarPadron(alfabetico).alturaDespues());               // lista degenerada
+
+        Files.writeString(dir.resolve("malo.txt"), "EST001|sin apellido\n");
+        assertThrows(java.io.IOException.class, () -> otro.importarPadron(dir.resolve("malo.txt")));
     }
 
     @Test

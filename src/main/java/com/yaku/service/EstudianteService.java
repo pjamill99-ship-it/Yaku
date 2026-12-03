@@ -6,7 +6,14 @@ import com.yaku.model.Suscripcion;
 import com.yaku.repository.IAsistenciaRepository;
 import com.yaku.repository.IHorarioRepository;
 import com.yaku.repository.IEstudianteRepository;
+import com.yaku.repository.RepositorioException;
 
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.List;
 
@@ -39,9 +46,24 @@ public class EstudianteService {
     private final IAsistenciaRepository asistenciaRepositorio;
     private final IHorarioRepository horarioRepositorio;
 
+    /** Recorrido con el que se escribe el padron. */
+    public enum Recorrido { PREORDEN, INORDEN, POSTORDEN }
+
+    /**
+     * Resultado de importar un padron: lineas leidas, alumnos que no estaban y
+     * se restauraron en la BD, y la altura del indice antes y despues.
+     */
+    public record Importacion(int leidos, int restaurados, int alturaAntes, int alturaDespues) {}
+
+    /** Separador de campos del padron (no aparece en nombres ni telefonos). */
+    private static final String SEP = "|";
+
     /** Indice ordenado por "apellido nombre id" para busqueda y listado. */
-    private final ArbolBinarioBusqueda<Estudiante> indicePorNombre =
-            new ArbolBinarioBusqueda<>(EstudianteService::claveNombre, Estudiante[]::new);
+    private ArbolBinarioBusqueda<Estudiante> indicePorNombre = nuevoIndice();
+
+    private static ArbolBinarioBusqueda<Estudiante> nuevoIndice() {
+        return new ArbolBinarioBusqueda<>(EstudianteService::claveNombre, Estudiante[]::new);
+    }
 
     public EstudianteService(IEstudianteRepository repositorio, SuscripcionService suscripcionService,
                              IAsistenciaRepository asistenciaRepositorio,
@@ -227,6 +249,116 @@ public class EstudianteService {
     /** Indice ABB por nombre (solo lectura), para dibujarlo y mostrar sus recorridos. */
     public ArbolBinarioBusqueda<Estudiante> indicePorNombre() {
         return indicePorNombre;
+    }
+
+    // ---- Padron (archivo de texto) ----------------------------------------
+
+    /**
+     * "Exportar padron": escribe un alumno por linea
+     * ({@code id|nombre|apellido|telefono|nivel}) en el orden del recorrido
+     * pedido del ABB.
+     *
+     * <p>Por que PREORDEN: el preorden escribe cada nodo ANTES que sus
+     * subarboles, asi que al reinsertar las lineas en ese orden cada nodo
+     * vuelve a caer exactamente en la misma posicion (primero la raiz, luego
+     * la raiz de cada subarbol...): {@link #importarPadron} reconstruye un
+     * arbol con la MISMA FORMA y altura. En cambio el INORDEN sale ordenado
+     * alfabeticamente (util para imprimir), pero reinsertarlo degenera el ABB
+     * en una lista (altura n). El POSTORDEN deja la raiz al final.</p>
+     *
+     * @return cantidad de alumnos escritos.
+     */
+    public int exportarPadron(Path archivo, Recorrido recorrido) throws IOException {
+        Estudiante[] orden = switch (recorrido) {
+            case PREORDEN -> indicePorNombre.preorden();
+            case INORDEN -> indicePorNombre.inorden();
+            case POSTORDEN -> indicePorNombre.postorden();
+        };
+        try (BufferedWriter w = Files.newBufferedWriter(archivo, StandardCharsets.UTF_8)) {
+            w.write("# Padron de alumnos Yaku - recorrido " + recorrido + " del ABB - " + orden.length + " alumnos");
+            w.newLine();
+            w.write("# id|nombre|apellido|telefono|nivel");
+            w.newLine();
+            for (Estudiante e : orden) {
+                w.write(e.getId() + SEP + e.getNombre() + SEP + e.getApellido() + SEP
+                        + (e.getTelefono() == null ? "" : e.getTelefono()) + SEP
+                        + (e.getNivelId() == null ? "" : e.getNivelId()));
+                w.newLine();
+            }
+        }
+        return orden.length;
+    }
+
+    /**
+     * "Importar padron": lee el archivo linea por linea y RECONSTRUYE el
+     * indice insertando los alumnos en el orden del archivo (si el archivo
+     * es un preorden, el arbol queda con la misma forma que cuando se
+     * exporto). Los alumnos del archivo que ya no estan en la BD se
+     * restauran; los que estan en la BD pero no en el archivo se insertan al
+     * final para no perderlos del indice.
+     */
+    public Importacion importarPadron(Path archivo) throws IOException {
+        int alturaAntes = indicePorNombre.altura();
+        ArbolBinarioBusqueda<Estudiante> nuevo = nuevoIndice();
+        int leidos = 0;
+        int restaurados = 0;
+        try (BufferedReader r = Files.newBufferedReader(archivo, StandardCharsets.UTF_8)) {
+            String linea;
+            int numero = 0;
+            while ((linea = r.readLine()) != null) {
+                numero++;
+                if (linea.isBlank() || linea.startsWith("#")) {
+                    continue;
+                }
+                Estudiante e = leerLinea(linea, numero);
+                Estudiante enBd = repositorio.buscarPorId(e.getId());
+                if (enBd == null) {
+                    restaurarDesdePadron(e);
+                    restaurados++;
+                    enBd = e;
+                }
+                if (nuevo.buscar(claveNombre(enBd)) == null) {
+                    nuevo.insertar(enBd);
+                    leidos++;
+                }
+            }
+        }
+        for (Estudiante e : repositorio.listarTodos()) {   // transporte JDBC
+            if (nuevo.buscar(claveNombre(e)) == null) {
+                nuevo.insertar(e);
+            }
+        }
+        indicePorNombre = nuevo;
+        return new Importacion(leidos, restaurados, alturaAntes, nuevo.altura());
+    }
+
+    private static Estudiante leerLinea(String linea, int numero) throws IOException {
+        String[] c = linea.split("\\|", -1);
+        if (c.length < 4 || !c[0].matches("EST\\d{3,}") || c[1].isBlank() || c[2].isBlank()) {
+            throw new IOException("Linea " + numero + " del padron no es valida: " + linea);
+        }
+        Integer nivel = null;
+        if (c.length > 4 && !c[4].isBlank()) {
+            try {
+                nivel = Integer.valueOf(c[4].trim());
+            } catch (NumberFormatException ex) {
+                throw new IOException("Linea " + numero + ": nivel invalido '" + c[4] + "'");
+            }
+        }
+        return new Estudiante(c[0].trim(), c[1].trim(), c[2].trim(), c[3].trim(), nivel);
+    }
+
+    /** Vuelve a dar de alta a un alumno del padron; si su nivel ya no existe, queda sin nivel. */
+    private void restaurarDesdePadron(Estudiante e) {
+        try {
+            repositorio.guardar(e);
+        } catch (RepositorioException ex) {
+            if (e.getNivelId() == null) {
+                throw ex;
+            }
+            e.setNivelId(null);
+            repositorio.guardar(e);
+        }
     }
 
     /** Clave de ordenamiento: "apellido nombre id", normalizada y unica por id. */
