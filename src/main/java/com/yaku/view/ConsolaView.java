@@ -67,7 +67,7 @@ public class ConsolaView {
         itemMenu(9, "Cancelar suscripcion");
         itemMenu(10, "Registrar asistencia");
         itemMenu(11, "Asistencias del dia");
-        itemMenu(12, "Reporte de saldo bajo");
+        itemMenu(12, "Renovaciones pendientes");
         itemMenu(13, rotuloDeshacer());
         itemMenu(0, "Salir");
         System.out.println("╚" + borde + "╝");
@@ -361,10 +361,10 @@ public class ConsolaView {
     }
 
     private void reporteSaldoBajo() {
-        System.out.println("--- Reporte de suscripciones con saldo bajo (<= "
+        System.out.println("--- Renovaciones pendientes (saldo <= "
                 + SuscripcionService.UMBRAL_SALDO_BAJO + " clases) ---");
         try {
-            ColaPrioridadRenovaciones cola = suscripcionService.listarConSaldoBajo();
+            ColaPrioridadRenovaciones cola = suscripcionService.renovacionesPendientes();
             int total = cola.tamanio();
             if (cola.estaVacia()) {
                 System.out.println("No hay suscripciones con saldo bajo. Todo en orden.");

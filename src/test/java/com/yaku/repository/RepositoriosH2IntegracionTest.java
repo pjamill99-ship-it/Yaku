@@ -211,7 +211,7 @@ class RepositoriosH2IntegracionTest {
         Suscripcion s = ss.abonar("EST001", 3);
         assertSame(EstadoSuscripcion.ACTIVA, ss.obtenerSuscripcion("EST001").getEstado());   // AVL
         ss.abonar("EST002", 1);
-        assertEquals(1, ss.listarConSaldoBajo().frente().getClasesRestantes());
+        assertEquals(1, ss.renovacionesPendientes().frente().getClasesRestantes());
 
         assertEquals(AsistenciaService.ResultadoLlegada.EN_COLA, as.llegaAlumno("EST001"));
         assertEquals(AsistenciaService.ResultadoLlegada.YA_EN_COLA, as.llegaAlumno("EST001"));

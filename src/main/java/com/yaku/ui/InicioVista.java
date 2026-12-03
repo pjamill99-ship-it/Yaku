@@ -7,7 +7,9 @@ import com.yaku.model.Estudiante;
 import com.yaku.model.RegistroAsistencia;
 import com.yaku.model.Suscripcion;
 import com.yaku.service.AsistenciaService;
+import com.yaku.service.CatalogoService;
 import com.yaku.service.EstudianteService;
+import com.yaku.service.GestorDeshacer;
 import com.yaku.service.SuscripcionService;
 
 import javafx.geometry.Insets;
@@ -43,15 +45,21 @@ public class InicioVista extends VBox {
     private final EstudianteService estudiantes;
     private final SuscripcionService suscripciones;
     private final AsistenciaService asistencias;
+    private final CatalogoService catalogos;
+    private final GestorDeshacer gestor;
     private final Consumer<String> navegar;
 
     public InicioVista(EstudianteService estudiantes,
                        SuscripcionService suscripciones,
                        AsistenciaService asistencias,
+                       CatalogoService catalogos,
+                       GestorDeshacer gestor,
                        Consumer<String> navegar) {
         this.estudiantes = estudiantes;
         this.suscripciones = suscripciones;
         this.asistencias = asistencias;
+        this.catalogos = catalogos;
+        this.gestor = gestor;
         this.navegar = navegar;
 
         // Datos agregados
@@ -69,7 +77,7 @@ public class InicioVista extends VBox {
         }
         int sinSusc = Math.max(0, totalAlumnos - totalSubs);
         // Cola de prioridad (min-heap): sale primero quien tiene menos clases.
-        ColaPrioridadRenovaciones porRenovar = suscripciones.listarConSaldoBajo();
+        ColaPrioridadRenovaciones porRenovar = suscripciones.renovacionesPendientes();
 
         setSpacing(0);
         VBox.setVgrow(this, Priority.NEVER);
@@ -180,21 +188,30 @@ public class InicioVista extends VBox {
         return new HBox(16, izq, der);
     }
 
+    /**
+     * Panel "Renovaciones pendientes": muestra la {@link ColaPrioridadRenovaciones}
+     * en orden de prioridad (recorrido sobre una copia del monticulo) y el boton
+     * "Atender", que DESENCOLA al primero (el mas urgente) y abre el dialogo de
+     * abono para ese alumno.
+     */
     private VBox construirPorRenovar(ColaPrioridadRenovaciones porRenovar) {
-        Label h = new Label("Suscripciones por renovar");
+        Label h = new Label("Renovaciones pendientes");
         h.getStyleClass().add("card-title");
         Label conteo = new Label(String.valueOf(porRenovar.tamanio()));
         conteo.getStyleClass().addAll("badge", "badge-agotada");
-        HBox izqHead = new HBox(9, h, conteo);
+        Label tag = new Label("Cola de prioridad");
+        tag.getStyleClass().add("estructura-tag");
+        HBox izqHead = new HBox(9, h, conteo, tag);
         izqHead.setAlignment(Pos.CENTER_LEFT);
 
-        Label link = new Label("Ver suscripciones →");
-        link.getStyleClass().add("link");
-        link.setOnMouseClicked(e -> navegar.accept("Suscripciones"));
+        Button atender = new Button("Atender");
+        atender.getStyleClass().add("btn-primary");
+        atender.setDisable(porRenovar.estaVacia());
+        atender.setOnAction(e -> atenderRenovacion(porRenovar));
 
         Region esp = new Region();
         HBox.setHgrow(esp, Priority.ALWAYS);
-        HBox head = new HBox(izqHead, esp, link);
+        HBox head = new HBox(izqHead, esp, atender);
         head.getStyleClass().add("list-card-head");
         head.setAlignment(Pos.CENTER_LEFT);
 
@@ -204,26 +221,40 @@ public class InicioVista extends VBox {
         if (porRenovar.estaVacia()) {
             card.getChildren().add(vacio("Todo en orden. Ninguna suscripción con saldo bajo."));
         } else {
-            // Se desencola en orden de prioridad (menor saldo primero).
-            while (!porRenovar.estaVacia()) {
-                Suscripcion s = porRenovar.desencolar();
-                Estudiante e = estudiantes.buscarPorId(s.getEstudianteId());
-                card.getChildren().add(filaPorRenovar(e, s));
+            // Orden de atencion: menos clases primero; a igual saldo, la AGOTADA.
+            Suscripcion[] enOrden = porRenovar.recorrerPorPrioridad();
+            for (int i = 0; i < enOrden.length; i++) {
+                Estudiante e = estudiantes.buscarPorId(enOrden[i].getEstudianteId());
+                card.getChildren().add(filaPorRenovar(i + 1, e, enOrden[i]));
             }
         }
         return card;
     }
 
-    private HBox filaPorRenovar(Estudiante e, Suscripcion s) {
-        Region dot = new Region();
-        dot.setMinSize(9, 9);
-        dot.setMaxSize(9, 9);
-        dot.setStyle("-fx-background-color:#d99b3c; -fx-background-radius:50;");
+    /** "Atender": saca al primero de la cola (dequeue) y abre el dialogo de abono. */
+    private void atenderRenovacion(ColaPrioridadRenovaciones porRenovar) {
+        if (porRenovar.estaVacia()) {
+            return;
+        }
+        Suscripcion primera = porRenovar.desencolar();
+        Estudiante e = estudiantes.buscarPorId(primera.getEstudianteId());
+        if (e != null) {
+            DialogoAbono.mostrar(e, estudiantes, suscripciones, catalogos, gestor);
+        }
+        navegar.accept("Inicio");   // se reconstruye la cola con los saldos actualizados
+    }
+
+    private HBox filaPorRenovar(int posicion, Estudiante e, Suscripcion s) {
+        Label pos = new Label(posicion + "º");
+        pos.getStyleClass().add("cell-mono");
+        pos.setMinWidth(28);
+        pos.setStyle(posicion == 1 ? "-fx-text-fill:#2a9d8f; -fx-font-weight:700;" : "-fx-text-fill:#8a999d;");
 
         String nombreTxt = e != null ? e.getNombre() + " " + e.getApellido() : s.getEstudianteId();
         Label nombre = new Label(nombreTxt);
         nombre.setStyle("-fx-font-weight:600; -fx-font-size:14px;");
-        Label meta = new Label(s.getEstudianteId() + " · " + estadoLabel(s.getEstado()));
+        Label meta = new Label(s.getEstudianteId() + " · " + estadoLabel(s.getEstado())
+                + (posicion == 1 ? " · siguiente a atender" : ""));
         meta.getStyleClass().add("cell-id");
         meta.setStyle("-fx-font-size:12px;");
         VBox centro = new VBox(nombre, meta);
@@ -237,11 +268,7 @@ public class InicioVista extends VBox {
         VBox saldo = new VBox(clases, clasesCap);
         saldo.setAlignment(Pos.CENTER_RIGHT);
 
-        Button abonar = TablaGrid.botonPill("Abonar", false);
-        abonar.setStyle("-fx-text-fill:#0f4c5c;");
-        abonar.setOnAction(ev -> navegar.accept("Suscripciones"));
-
-        HBox fila = new HBox(14, dot, centro, saldo, abonar);
+        HBox fila = new HBox(14, pos, centro, saldo);
         fila.getStyleClass().add("list-row");
         fila.setAlignment(Pos.CENTER_LEFT);
         return fila;

@@ -1,5 +1,6 @@
 package com.yaku.estructuras;
 
+import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Suscripcion;
 
 /**
@@ -7,7 +8,14 @@ import com.yaku.model.Suscripcion;
  * MONTICULO BINARIO DE MINIMOS (min-heap) sobre un arreglo propio.
  *
  * <p>Prioridad: atiende primero la suscripcion con MENOS clases restantes
- * (la mas urgente de renovar); a igual saldo, la de menor id.</p>
+ * (la mas urgente de renovar); a igual saldo, la AGOTADA antes que la ACTIVA
+ * (el alumno agotado ya no puede entrar a clase); si persiste el empate, la de
+ * menor id (la mas antigua).</p>
+ *
+ * <p>Por que una cola de prioridad: la recepcion no atiende las renovaciones
+ * por orden de llegada sino por urgencia, y cada vez solo necesita "la mas
+ * urgente" (el frente). El monticulo entrega ese minimo en O(1) y lo retira en
+ * O(log n), sin ordenar toda la coleccion.</p>
  *
  * <p>Representacion del arbol en el arreglo {@code heap[0..tamanio-1]}:</p>
  * <pre>
@@ -27,9 +35,10 @@ import com.yaku.model.Suscripcion;
  * Si el arreglo se llena se duplica su capacidad copiando a mano (O(n)
  * amortizado a O(1) por insercion).
  *
- * <p>En Yaku reemplaza al {@code stream().sorted()} de
- * {@code SuscripcionService.listarConSaldoBajo()} y alimenta la lista
- * "Suscripciones por renovar" de la pantalla Inicio.</p>
+ * <p>En Yaku la llena {@code SuscripcionService.renovacionesPendientes()} (en
+ * lugar del antiguo {@code stream().sorted()}) y la usa el panel "Renovaciones
+ * pendientes" de Inicio: muestra la cola en orden y "Atender" desencola al
+ * primero y abre el dialogo de abono.</p>
  */
 public class ColaPrioridadRenovaciones {
 
@@ -114,10 +123,18 @@ public class ColaPrioridadRenovaciones {
 
     // ---- Operaciones internas del monticulo --------------------------------
 
-    /** true si {@code a} tiene MAS prioridad que {@code b} (menos clases; empate: menor id). */
+    /**
+     * true si {@code a} tiene MAS prioridad que {@code b}: menos clases; a
+     * igual saldo, AGOTADA antes que ACTIVA; despues, menor id.
+     */
     private static boolean masPrioritaria(Suscripcion a, Suscripcion b) {
         if (a.getClasesRestantes() != b.getClasesRestantes()) {
             return a.getClasesRestantes() < b.getClasesRestantes();
+        }
+        boolean aAgotada = a.getEstado() == EstadoSuscripcion.AGOTADA;
+        boolean bAgotada = b.getEstado() == EstadoSuscripcion.AGOTADA;
+        if (aAgotada != bAgotada) {
+            return aAgotada;
         }
         return a.getId() < b.getId();
     }

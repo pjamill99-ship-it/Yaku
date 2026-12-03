@@ -177,7 +177,8 @@ public class AppFX extends Application {
     /** Devuelve la vista de cada pantalla (placeholder para las aun no rediseñadas). */
     private Node contenidoDe(String pantalla) {
         return switch (pantalla) {
-            case "Inicio" -> new InicioVista(estudianteService, suscripcionService, asistenciaService, this::seleccionar);
+            case "Inicio" -> new InicioVista(estudianteService, suscripcionService, asistenciaService,
+                    catalogoService, gestorDeshacer, this::seleccionar);
             case "Estudiantes" -> new EstudiantesVista(estudianteService, suscripcionService, gestorDeshacer);
             case "Suscripciones" -> new SuscripcionesVista(estudianteService, suscripcionService, catalogoService, gestorDeshacer);
             case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService, carrilService);

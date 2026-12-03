@@ -67,6 +67,18 @@ class ColaPrioridadRenovacionesTest {
     }
 
     @Test
+    @DisplayName("Empate de saldo: AGOTADA antes que ACTIVA || ACTIVA id 1 con 0 clases, AGOTADA id 9 con 0 clases, ACTIVA id 2 con 1 || sale primero la AGOTADA (id 9), luego id 1 y despues id 2")
+    void empateAgotadaPrimero() {
+        ColaPrioridadRenovaciones cola = new ColaPrioridadRenovaciones();
+        cola.encolar(new Suscripcion(1, "EST001", 0, LocalDate.of(2026, 1, 1), EstadoSuscripcion.ACTIVA));
+        cola.encolar(new Suscripcion(9, "EST009", 0, LocalDate.of(2026, 1, 1), EstadoSuscripcion.AGOTADA));
+        cola.encolar(s(2, 1));
+        assertEquals(9, cola.desencolar().getId());
+        assertEquals(1, cola.desencolar().getId());
+        assertEquals(2, cola.desencolar().getId());
+    }
+
+    @Test
     @DisplayName("Cola de prioridad vacia || desencolar() y frente() sobre cola nueva || IllegalStateException")
     void vacia() {
         ColaPrioridadRenovaciones c = new ColaPrioridadRenovaciones();

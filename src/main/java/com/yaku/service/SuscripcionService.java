@@ -142,11 +142,13 @@ public class SuscripcionService {
     }
 
     /**
-     * Suscripciones con saldo bajo que conviene renovar: las no canceladas con
-     * {@code clasesRestantes <= UMBRAL_SALDO_BAJO} (incluye las AGOTADA),
-     * encoladas en una {@link ColaPrioridadRenovaciones}.
+     * Renovaciones pendientes: recorre el AVL y encola en una
+     * {@link ColaPrioridadRenovaciones} las suscripciones no canceladas con
+     * {@code clasesRestantes <= UMBRAL_SALDO_BAJO} (incluye las AGOTADA). Al
+     * desencolar salen de la mas urgente (menos clases; a igual saldo, la
+     * AGOTADA) a la menos urgente. Reemplaza al antiguo {@code stream().sorted()}.
      */
-    public ColaPrioridadRenovaciones listarConSaldoBajo() {
+    public ColaPrioridadRenovaciones renovacionesPendientes() {
         ColaPrioridadRenovaciones cola = new ColaPrioridadRenovaciones();
         for (Suscripcion s : indiceSaldos.valoresEnOrden()) {
             if (s.getEstado() != EstadoSuscripcion.CANCELADA
