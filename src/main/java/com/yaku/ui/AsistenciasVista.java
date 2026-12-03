@@ -44,6 +44,7 @@ public class AsistenciasVista extends VBox {
     private final SuscripcionService suscripciones;
     private final AsistenciaService asistencias;
     private final CarrilesPanel panelCarriles;
+    private final HistorialAlumnoPanel panelHistorial;
 
     private final ComboBox<Estudiante> comboAlumno = new ComboBox<>();
     private final TablaGrid tabla = new TablaGrid(new TablaGrid.Columna[]{
@@ -62,11 +63,13 @@ public class AsistenciasVista extends VBox {
         this.suscripciones = suscripciones;
         this.asistencias = asistencias;
         this.panelCarriles = new CarrilesPanel(estudiantes, carriles);
+        this.panelHistorial = new HistorialAlumnoPanel(estudiantes, asistencias);
 
         setSpacing(0);
         VBox encabezado = construirEncabezado();
         Region panel = construirPanelRegistro();
-        getChildren().addAll(encabezado, panel, tabla, panelCarriles);
+        getChildren().addAll(encabezado, panel, tabla, panelHistorial, panelCarriles);
+        VBox.setMargin(panelHistorial, new Insets(18, 0, 0, 0));
         VBox.setMargin(encabezado, new Insets(0, 0, 20, 0));
         VBox.setMargin(panel, new Insets(0, 0, 18, 0));
         VBox.setMargin(panelCarriles, new Insets(18, 0, 0, 0));
@@ -180,6 +183,7 @@ public class AsistenciasVista extends VBox {
                 comboAlumno.getSelectionModel().clearSelection();
                 comboAlumno.setValue(null);
                 refrescar();
+                panelHistorial.refrescar();
             }
         }
     }

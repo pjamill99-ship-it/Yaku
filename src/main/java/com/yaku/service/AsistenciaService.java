@@ -1,5 +1,6 @@
 package com.yaku.service;
 
+import com.yaku.estructuras.ListaDobleHistorial;
 import com.yaku.estructuras.ListaEnlazadaAsistencias;
 import com.yaku.model.RegistroAsistencia;
 import com.yaku.model.Suscripcion;
@@ -63,5 +64,19 @@ public class AsistenciaService {
         }
         lista.ordenarPorHora();
         return lista;
+    }
+
+    /**
+     * Historial completo de un alumno en una {@link ListaDobleHistorial}
+     * (de la asistencia mas antigua a la mas reciente), con el cursor ubicado
+     * en la ultima para empezar a navegar hacia atras.
+     */
+    public ListaDobleHistorial historialDe(String estudianteId) {
+        ListaDobleHistorial historial = new ListaDobleHistorial(estudianteId);
+        for (RegistroAsistencia a : repositorio.listarPorEstudiante(estudianteId)) {
+            historial.insertarAlFinal(a);
+        }
+        historial.irAlFinal();
+        return historial;
     }
 }

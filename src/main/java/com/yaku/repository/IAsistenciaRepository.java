@@ -21,4 +21,10 @@ public interface IAsistenciaRepository {
      * El ordenamiento por hora lo hace el servicio con la lista enlazada propia.
      */
     List<RegistroAsistencia> listarPorFecha(LocalDate fecha);
+
+    /** Devuelve todas las asistencias del estudiante, de la mas antigua a la mas reciente. */
+    List<RegistroAsistencia> listarPorEstudiante(String estudianteId);
+
+    /** Cuantas asistencias tiene registradas el estudiante. */
+    int contarPorEstudiante(String estudianteId);
 }

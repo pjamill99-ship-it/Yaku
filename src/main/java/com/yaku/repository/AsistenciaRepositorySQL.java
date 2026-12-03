@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Implementacion del repositorio de asistencias sobre MySQL (JDBC).
+ * Implementacion del repositorio de asistencias sobre H2 (JDBC).
  * Solo persistencia: ni reglas de negocio ni mensajes por consola.
  */
 public class AsistenciaRepositorySQL implements IAsistenciaRepository {
@@ -44,16 +44,48 @@ public class AsistenciaRepositorySQL implements IAsistenciaRepository {
             ps.setDate(1, Date.valueOf(fecha));
             ResultSet rs = ps.executeQuery();
             while (rs.next()) {
-                lista.add(new RegistroAsistencia(
-                        rs.getInt("id"),
-                        rs.getString("estudiante_id"),
-                        rs.getDate("fecha").toLocalDate(),
-                        rs.getTime("hora").toLocalTime()
-                ));
+                lista.add(mapear(rs));
             }
         } catch (SQLException e) {
             throw new RepositorioException("No se pudo consultar las asistencias", e);
         }
         return lista;
+    }
+
+    @Override
+    public List<RegistroAsistencia> listarPorEstudiante(String estudianteId) {
+        List<RegistroAsistencia> lista = new ArrayList<>();
+        String sql = "SELECT * FROM asistencias WHERE estudiante_id = ? ORDER BY fecha, hora, id";
+        try (PreparedStatement ps = conexion().prepareStatement(sql)) {
+            ps.setString(1, estudianteId);
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) {
+                lista.add(mapear(rs));
+            }
+        } catch (SQLException e) {
+            throw new RepositorioException("No se pudo consultar el historial de asistencias", e);
+        }
+        return lista;
+    }
+
+    @Override
+    public int contarPorEstudiante(String estudianteId) {
+        String sql = "SELECT COUNT(*) FROM asistencias WHERE estudiante_id = ?";
+        try (PreparedStatement ps = conexion().prepareStatement(sql)) {
+            ps.setString(1, estudianteId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException e) {
+            throw new RepositorioException("No se pudo contar las asistencias", e);
+        }
+    }
+
+    private RegistroAsistencia mapear(ResultSet rs) throws SQLException {
+        return new RegistroAsistencia(
+                rs.getInt("id"),
+                rs.getString("estudiante_id"),
+                rs.getDate("fecha").toLocalDate(),
+                rs.getTime("hora").toLocalTime());
     }
 }
