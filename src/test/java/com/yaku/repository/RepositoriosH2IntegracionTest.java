@@ -162,6 +162,37 @@ class RepositoriosH2IntegracionTest {
     }
 
     @Test
+    @DisplayName("Historial del alumno (lista doble) || EST001 abona 5 y asiste 3 dias (1/12, 2/12 y hoy); navegar || 3 nodos en orden de fecha; cursor en la ultima; retroceder/avanzar/inicio; resumen 3 asistencias, 5 abonadas, saldo 2")
+    void historialDelAlumno() {
+        SuscripcionService ss = new SuscripcionService(suscripciones);
+        AsistenciaService as = new AsistenciaService(asistencias, ss);
+        ss.abonar("EST001", 5);
+        asistencias.guardar(new RegistroAsistencia(0, "EST001", LocalDate.of(2026, 12, 2), LocalTime.of(9, 0)));
+        asistencias.guardar(new RegistroAsistencia(0, "EST001", LocalDate.of(2026, 12, 1), LocalTime.of(18, 0)));
+        ss.registrarUsoClase(ss.obtenerActiva("EST001"));
+        ss.registrarUsoClase(ss.obtenerActiva("EST001"));
+        as.registrar("EST001");
+
+        ListaDobleHistorial h = as.historialDe("EST001");
+        assertEquals(3, h.tamanio());
+        assertEquals(LocalDate.of(2026, 12, 1), h.recorrerAdelante()[0].getFecha());
+        assertEquals(LocalDate.now(), h.actual().getFecha());            // cursor en la cola
+        assertFalse(h.tieneSiguiente());
+        assertTrue(h.retroceder());
+        assertEquals(LocalDate.of(2026, 12, 2), h.actual().getFecha());
+        h.irAlInicio();
+        assertFalse(h.retroceder());
+        assertEquals(1, h.posicionActual());
+
+        AsistenciaService.ResumenHistorial r = as.resumen(h);
+        assertEquals(3, r.asistencias());
+        assertEquals(5, r.clasesAbonadas());
+        assertEquals(2, r.saldo());
+        assertEquals(0, as.historialDe("EST002").tamanio());              // alumno sin asistencias
+        assertNull(as.historialDe("EST002").actual());
+    }
+
+    @Test
     @DisplayName("Bug FK al eliminar estudiante || eliminar alumno con suscripcion CANCELADA / con asistencias / con horario / sin nada || TIENE_REGISTROS_ASOCIADOS x3 (sin excepcion) y ELIMINADO")
     void eliminarBloqueaPorRegistros() {
         SuscripcionService ss = new SuscripcionService(suscripciones);

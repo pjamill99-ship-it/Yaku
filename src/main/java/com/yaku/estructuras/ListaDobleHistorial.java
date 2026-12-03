@@ -21,8 +21,11 @@ import com.yaku.model.RegistroAsistencia;
  * principio a fin ({@link #recorrerAdelante()}) o de fin a principio
  * ({@link #recorrerAtras()}) en O(n).</p>
  *
- * <p>En Yaku la pestana Asistencias la usa para los botones
- * "◀ Anterior / Siguiente ▶" del historial de un alumno.</p>
+ * <p>Por que una lista doble: el historial se consulta como una "linea de
+ * tiempo" que se recorre en AMBOS sentidos desde cualquier punto. En Yaku, la
+ * accion "Historial" de cada fila de Estudiantes carga todas las asistencias
+ * del alumno (de la mas antigua a la mas reciente) y los botones
+ * "◀ Anterior / Siguiente ▶ / Primera / Ultima" mueven el cursor.</p>
  */
 public class ListaDobleHistorial {
 

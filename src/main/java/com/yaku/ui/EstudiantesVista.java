@@ -5,6 +5,7 @@ import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Estudiante;
 import com.yaku.model.Suscripcion;
 import com.yaku.repository.RepositorioException;
+import com.yaku.service.AsistenciaService;
 import com.yaku.service.Comando;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
@@ -49,13 +50,14 @@ import java.util.Optional;
 public class EstudiantesVista extends VBox {
 
     // Anchos fijos de columna; ALUMNO y NIVEL son flexibles (crecen).
-    private static final double W_ID = 92, W_TEL = 108, W_SUS = 120, W_SALDO = 60, W_ACC = 196;
+    private static final double W_ID = 92, W_TEL = 108, W_SUS = 120, W_SALDO = 60, W_ACC = 268;
 
     private final EstudianteService servicio;
     private final SuscripcionService suscripciones;
     private final GestorDeshacer gestor;
     private final HorarioService horarios;
     private final ProgramaService programas;
+    private final AsistenciaService asistencias;
     private ProgramasPanel panelProgramas;
     /** Programa elegido en el arbol (null = todos). */
     private NodoPrograma filtroPrograma;
@@ -68,7 +70,9 @@ public class EstudiantesVista extends VBox {
                             SuscripcionService suscripciones,
                             HorarioService horarios,
                             ProgramaService programas,
+                            AsistenciaService asistencias,
                             GestorDeshacer gestor) {
+        this.asistencias = asistencias;
         this.horarios = horarios;
         this.programas = programas;
         this.servicio = servicio;
@@ -182,7 +186,9 @@ public class EstudiantesVista extends VBox {
                 refrescar();
             }
         });
-        HBox accCel = new HBox(6, horario, botonEditar(e), botonEliminar(e));
+        Button historial = TablaGrid.botonPill("Historial", false);
+        historial.setOnAction(ev -> DialogoHistorial.mostrar(e, asistencias));
+        HBox accCel = new HBox(6, historial, horario, botonEditar(e), botonEliminar(e));
         accCel.setAlignment(Pos.CENTER_RIGHT);   // justify-content:flex-end del prototipo
         fijo(accCel, W_ACC);
 

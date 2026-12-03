@@ -207,4 +207,22 @@ public class AsistenciaService {
         historial.irAlFinal();
         return historial;
     }
+
+    /**
+     * Resumen del historial de un alumno.
+     *
+     * @param asistencias    nodos de la lista doble (clases tomadas).
+     * @param clasesAbonadas total de clases compradas: {@code saldo + asistencias}.
+     *                       Es exacto porque la unica forma de consumir una clase
+     *                       es registrar una asistencia, y anularla la devuelve.
+     * @param saldo          clases restantes de la suscripcion (consulta al AVL).
+     */
+    public record ResumenHistorial(int asistencias, int clasesAbonadas, int saldo) {}
+
+    /** Resumen del historial ya cargado en la lista doble. O(log n) por la consulta al AVL. */
+    public ResumenHistorial resumen(ListaDobleHistorial historial) {
+        Suscripcion s = suscripcionService.obtenerSuscripcion(historial.getEstudianteId());
+        int saldo = s == null ? 0 : s.getClasesRestantes();
+        return new ResumenHistorial(historial.tamanio(), saldo + historial.tamanio(), saldo);
+    }
 }
