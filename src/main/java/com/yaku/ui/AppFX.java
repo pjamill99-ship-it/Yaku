@@ -2,12 +2,14 @@ package com.yaku.ui;
 
 import com.yaku.db.ConexionDB;
 import com.yaku.repository.AsistenciaRepositorySQL;
+import com.yaku.repository.CarrilRepositorySQL;
 import com.yaku.repository.EstudianteRepositorySQL;
 import com.yaku.repository.IAsistenciaRepository;
 import com.yaku.repository.IEstudianteRepository;
 import com.yaku.repository.ISuscripcionRepository;
 import com.yaku.repository.SuscripcionRepositorySQL;
 import com.yaku.service.AsistenciaService;
+import com.yaku.service.CarrilService;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
 import com.yaku.service.SuscripcionService;
@@ -49,6 +51,7 @@ public class AppFX extends Application {
     private EstudianteService estudianteService;
     private SuscripcionService suscripcionService;
     private AsistenciaService asistenciaService;
+    private CarrilService carrilService;
     private GestorDeshacer gestorDeshacer;
 
     private final BorderPane raiz = new BorderPane();
@@ -100,6 +103,7 @@ public class AppFX extends Application {
         suscripcionService = new SuscripcionService(suscripcionRepo);
         estudianteService = new EstudianteService(estudianteRepo, suscripcionService);
         asistenciaService = new AsistenciaService(asistenciaRepo, suscripcionService);
+        carrilService = new CarrilService(new CarrilRepositorySQL());
         gestorDeshacer = new GestorDeshacer();
         return true;
     }
@@ -165,7 +169,7 @@ public class AppFX extends Application {
             case "Inicio" -> new InicioVista(estudianteService, suscripcionService, asistenciaService, this::seleccionar);
             case "Estudiantes" -> new EstudiantesVista(estudianteService, suscripcionService, gestorDeshacer);
             case "Suscripciones" -> new SuscripcionesVista(estudianteService, suscripcionService);
-            case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService);
+            case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService, carrilService);
             case "Historial" -> new HistorialVista(gestorDeshacer);
             default -> placeholder(pantalla);
         };

@@ -465,3 +465,82 @@
 }
 .scroll-bar .track { -fx-background-color: transparent; }
 .scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-opacity: 0; -fx-padding: 0; }
+
+/* ---- Estructuras propias: grilla de carriles, colas, listas y arboles ---- */
+.carril-celda {
+    -fx-background-radius: 9;
+    -fx-border-radius: 9;
+    -fx-padding: 8 10 8 10;
+    -fx-font-size: 12.5px;
+    -fx-cursor: hand;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+}
+.carril-libre {
+    -fx-background-color: #f6f9f9;
+    -fx-border-color: #d3dde0;
+    -fx-border-style: segments(4, 3);
+    -fx-text-fill: -color-muted;
+}
+.carril-libre:hover { -fx-border-color: -color-accent; -fx-text-fill: -color-accent; }
+.carril-ocupado {
+    -fx-background-color: -color-green-bg;
+    -fx-border-color: #b9ded8;
+    -fx-text-fill: -color-primary;
+    -fx-font-weight: 600;
+}
+.carril-ocupado:hover { -fx-border-color: #c0634f; }
+.carril-cab {
+    -fx-font-size: 12px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -color-muted;
+}
+.carril-total {
+    -fx-font-family: 'IBM Plex Mono', 'Consolas', monospace;
+    -fx-font-size: 12px;
+    -fx-text-fill: -color-text-2;
+}
+.estructura-tag {
+    -fx-background-color: #e7f0f2;
+    -fx-text-fill: -color-primary;
+    -fx-background-radius: 6;
+    -fx-padding: 2 8 2 8;
+    -fx-font-size: 11px;
+    -fx-font-weight: 600;
+}
+.salida-recorrido {
+    -fx-font-family: 'IBM Plex Mono', 'Consolas', monospace;
+    -fx-font-size: 12.5px;
+    -fx-text-fill: -color-text;
+    -fx-background-color: #f6f9f9;
+    -fx-background-radius: 8;
+    -fx-padding: 10 12 10 12;
+    -fx-wrap-text: true;
+}
+.arbol-lienzo {
+    -fx-background-color: #fbfcfc;
+    -fx-border-color: -color-border;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+}
+.arbol-nodo {
+    -fx-background-color: -color-card;
+    -fx-border-color: -color-primary;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 18;
+    -fx-background-radius: 18;
+    -fx-padding: 5 10 5 10;
+    -fx-font-size: 12px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -color-primary;
+}
+.arbol-nodo-resaltado {
+    -fx-background-color: -color-accent;
+    -fx-text-fill: white;
+}
+.arbol-detalle {
+    -fx-font-family: 'IBM Plex Mono', 'Consolas', monospace;
+    -fx-font-size: 10.5px;
+    -fx-text-fill: -color-muted;
+}
+.arbol-detalle-alerta { -fx-text-fill: #c0634f; -fx-font-weight: 700; }

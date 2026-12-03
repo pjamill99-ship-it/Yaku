@@ -4,6 +4,7 @@ import com.yaku.model.Estudiante;
 import com.yaku.model.Suscripcion;
 import com.yaku.model.RegistroAsistencia;
 import com.yaku.service.AsistenciaService;
+import com.yaku.service.CarrilService;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.SuscripcionService;
 
@@ -45,6 +46,7 @@ public class AsistenciasVista extends VBox {
     private final EstudianteService estudiantes;
     private final SuscripcionService suscripciones;
     private final AsistenciaService asistencias;
+    private final CarrilesPanel panelCarriles;
 
     private final ComboBox<Estudiante> comboAlumno = new ComboBox<>();
     private final TablaGrid tabla = new TablaGrid(new TablaGrid.Columna[]{
@@ -57,18 +59,21 @@ public class AsistenciasVista extends VBox {
 
     public AsistenciasVista(EstudianteService estudiantes,
                             SuscripcionService suscripciones,
-                            AsistenciaService asistencias) {
+                            AsistenciaService asistencias,
+                            CarrilService carriles) {
         this.estudiantes = estudiantes;
         this.suscripciones = suscripciones;
         this.asistencias = asistencias;
+        this.panelCarriles = new CarrilesPanel(estudiantes, carriles);
 
         setSpacing(0);
         VBox encabezado = construirEncabezado();
         Region panel = construirPanelRegistro();
-        getChildren().addAll(encabezado, panel, tabla);
+        getChildren().addAll(encabezado, panel, tabla, panelCarriles);
         VBox.setMargin(encabezado, new Insets(0, 0, 20, 0));
         VBox.setMargin(panel, new Insets(0, 0, 18, 0));
-        VBox.setVgrow(tabla, Priority.ALWAYS);
+        VBox.setMargin(panelCarriles, new Insets(18, 0, 0, 0));
+        tabla.setMinHeight(260);
 
         refrescar();
     }
