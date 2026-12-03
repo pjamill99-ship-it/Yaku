@@ -1,5 +1,7 @@
 package com.yaku.estructuras;
 
+import java.util.function.ToIntFunction;
+
 /**
  * ARBOL BINARIO (no de busqueda) con la jerarquia de programas y niveles de
  * la academia. Cada {@link NodoPrograma} tiene como maximo dos hijos; la
@@ -7,54 +9,61 @@ package com.yaku.estructuras;
  *
  * <p>Estructura de Yaku ({@link #crearProgramasYaku()}):</p>
  * <pre>
- *                         Programa General
- *                    ┌────────────┴────────────┐
- *                Formativo                   Adultos
- *            ┌───────┴────────┐          ┌──────┴──────┐
- *       Iniciación   Perfeccionamiento  Aprendizaje  Avanzado
- *        ┌───┴────┐       ┌───┴────┐
- *     Básico  Intermedio Técnica  Competencia
+ *                      Programa General
+ *                 ┌───────────┴───────────┐
+ *             Formativo                 Adultos
+ *          ┌──────┴────────┐         ┌─────┴─────┐
+ *     Iniciación  Perfeccionamiento Aprendizaje Avanzado
+ *      ┌───┴────┐
+ *   Básico  Intermedio
  * </pre>
  *
- * <p>Los nombres son unicos (se usan para ubicar al padre al insertar).
- * Convencion de altura: arbol vacio = 0, una hoja = 1 (se cuentan nodos en el
- * camino mas largo de la raiz a una hoja).</p>
+ * <p>Por que un arbol binario: la oferta academica es JERARQUICA (programa →
+ * subprograma → nivel) y cada programa se divide en a lo sumo dos ramas. Un
+ * alumno inscrito en un nivel pertenece tambien a todos sus ancestros, asi que
+ * "los alumnos de Formativo" son los de su SUBARBOL completo; los recorridos
+ * resuelven los reportes:</p>
+ * <ul>
+ *   <li>PREORDEN (raiz, izq, der): el padre sale antes que sus hijos →
+ *       "Reporte de estructura academica" indentado ({@link #reporteEstructura}).</li>
+ *   <li>POSTORDEN (izq, der, raiz): los hijos se procesan antes que el padre →
+ *       "Conteo de alumnos por programa": cada programa suma lo de sus
+ *       subniveles ya contados ({@link #conteoPorPrograma}).</li>
+ *   <li>INORDEN (izq, raiz, der): listado de niveles para el combo de
+ *       niveles del registro de alumnos.</li>
+ * </ul>
  *
- * <p>Complejidad (n = nodos): {@link #buscar} O(n) porque no hay orden que
- * permita descartar ramas; {@link #insertar} O(n) (busca al padre);
- * {@link #eliminar} O(n); {@link #altura} y los recorridos O(n).</p>
+ * <p>Los ids y nombres son unicos. Convencion de altura: arbol vacio = 0, una
+ * hoja = 1. Complejidad (n = nodos): buscar O(n) (no hay orden que permita
+ * descartar ramas); insertar O(n) (busca al padre); eliminar una hoja O(n);
+ * altura y recorridos O(n).</p>
  */
 public class ArbolProgramas {
 
     /** Lado en el que se cuelga un hijo. */
     public enum Lado { IZQUIERDO, DERECHO }
 
+    /**
+     * Fila del conteo por programa: el nodo, su profundidad, los alumnos
+     * inscritos directamente en el y el total de su subarbol.
+     */
+    public record ConteoPrograma(NodoPrograma nodo, int profundidad, int directos, int total) {}
+
     private NodoPrograma raiz;
     private int tamanio;
 
-    /** Arbol vacio. */
-    public ArbolProgramas() {
-    }
-
-    /** Arbol con la raiz indicada. */
-    public ArbolProgramas(String nombreRaiz) {
-        raiz = new NodoPrograma(nombreRaiz);
-        tamanio = 1;
-    }
-
-    /** Arbol de programas y niveles de la academia Yaku. */
+    /** Arbol de programas y niveles de la academia Yaku (ids 1..9). */
     public static ArbolProgramas crearProgramasYaku() {
-        ArbolProgramas a = new ArbolProgramas("Programa General");
-        a.insertar("Programa General", "Formativo", Lado.IZQUIERDO);
-        a.insertar("Programa General", "Adultos", Lado.DERECHO);
-        a.insertar("Formativo", "Iniciación", Lado.IZQUIERDO);
-        a.insertar("Formativo", "Perfeccionamiento", Lado.DERECHO);
-        a.insertar("Iniciación", "Básico", Lado.IZQUIERDO);
-        a.insertar("Iniciación", "Intermedio", Lado.DERECHO);
-        a.insertar("Perfeccionamiento", "Técnica", Lado.IZQUIERDO);
-        a.insertar("Perfeccionamiento", "Competencia", Lado.DERECHO);
-        a.insertar("Adultos", "Aprendizaje", Lado.IZQUIERDO);
-        a.insertar("Adultos", "Avanzado", Lado.DERECHO);
+        ArbolProgramas a = new ArbolProgramas();
+        a.insertarRaiz(1, "Programa General");
+        a.insertar(1, 2, "Formativo", Lado.IZQUIERDO);
+        a.insertar(1, 3, "Adultos", Lado.DERECHO);
+        a.insertar(2, 4, "Iniciación", Lado.IZQUIERDO);
+        a.insertar(2, 5, "Perfeccionamiento", Lado.DERECHO);
+        a.insertar(4, 6, "Básico", Lado.IZQUIERDO);
+        a.insertar(4, 7, "Intermedio", Lado.DERECHO);
+        a.insertar(3, 8, "Aprendizaje", Lado.IZQUIERDO);
+        a.insertar(3, 9, "Avanzado", Lado.DERECHO);
         return a;
     }
 
@@ -73,27 +82,33 @@ public class ArbolProgramas {
     // ---- Insercion ---------------------------------------------------------
 
     /**
-     * Cuelga un nodo nuevo {@code hijo} del nodo {@code padre}, en el lado
-     * indicado. Si el arbol esta vacio, el hijo pasa a ser la raiz (el padre se
-     * ignora).
+     * Crea la raiz del arbol.
+     * @return false si el arbol ya tenia raiz.
+     */
+    public boolean insertarRaiz(int id, String nombre) {
+        if (raiz != null) {
+            return false;
+        }
+        raiz = new NodoPrograma(id, validarNombre(nombre));
+        tamanio = 1;
+        return true;
+    }
+
+    /**
+     * Cuelga un nodo nuevo del nodo {@code idPadre}, en el lado indicado.
+     * Algoritmo: se busca el padre (preorden, O(n)) y se enlaza el hijo en el
+     * puntero {@code izquierdo} o {@code derecho} si esta libre.
      *
      * @return true si se inserto; false si el padre no existe, ese lado ya esta
      *         ocupado (un nodo binario admite solo dos hijos) o ya hay un nodo
-     *         con ese nombre.
+     *         con ese id o ese nombre.
      */
-    public boolean insertar(String padre, String hijo, Lado lado) {
-        if (hijo == null || hijo.isBlank()) {
-            throw new IllegalArgumentException("El nombre del hijo es obligatorio");
-        }
-        if (raiz == null) {
-            raiz = new NodoPrograma(hijo.trim());
-            tamanio = 1;
-            return true;
-        }
-        if (buscar(hijo) != null) {
+    public boolean insertar(int idPadre, int id, String nombre, Lado lado) {
+        String n = validarNombre(nombre);
+        if (buscarPorId(id) != null || buscar(n) != null) {
             return false;
         }
-        NodoPrograma p = buscar(padre);
+        NodoPrograma p = buscarPorId(idPadre);
         if (p == null) {
             return false;
         }
@@ -101,15 +116,28 @@ public class ArbolProgramas {
             if (p.izquierdo != null) {
                 return false;
             }
-            p.izquierdo = new NodoPrograma(hijo.trim());
+            p.izquierdo = new NodoPrograma(id, n);
         } else {
             if (p.derecho != null) {
                 return false;
             }
-            p.derecho = new NodoPrograma(hijo.trim());
+            p.derecho = new NodoPrograma(id, n);
         }
         tamanio++;
         return true;
+    }
+
+    /** true si el lado indicado del nodo esta libre (y el nodo existe). */
+    public boolean ladoLibre(int idPadre, Lado lado) {
+        NodoPrograma p = buscarPorId(idPadre);
+        return p != null && (lado == Lado.IZQUIERDO ? p.izquierdo == null : p.derecho == null);
+    }
+
+    private static String validarNombre(String nombre) {
+        if (nombre == null || nombre.isBlank()) {
+            throw new IllegalArgumentException("El nombre del programa es obligatorio");
+        }
+        return nombre.trim();
     }
 
     // ---- Busqueda ----------------------------------------------------------
@@ -118,7 +146,6 @@ public class ArbolProgramas {
      * Busqueda por nombre (ignora mayusculas) recorriendo en PREORDEN: se
      * compara la raiz; si no coincide se busca en el subarbol izquierdo y, si
      * tampoco, en el derecho. O(n).
-     * @return el nodo, o null si no existe.
      */
     public NodoPrograma buscar(String nombre) {
         return nombre == null ? null : buscar(raiz, nombre.trim());
@@ -135,53 +162,85 @@ public class ArbolProgramas {
         return enIzq != null ? enIzq : buscar(n.derecho, nombre);
     }
 
-    // ---- Eliminacion -------------------------------------------------------
-
-    /**
-     * Elimina el nodo y todo su subarbol (en un arbol de programas, quitar un
-     * programa quita tambien sus niveles). Se busca el nodo junto con su padre
-     * y se corta el enlace del padre hacia el; si es la raiz, el arbol queda
-     * vacio. O(n).
-     *
-     * @return cantidad de nodos eliminados (0 si no existia).
-     */
-    public int eliminar(String nombre) {
-        if (raiz == null || nombre == null) {
-            return 0;
-        }
-        if (raiz.getNombre().equalsIgnoreCase(nombre.trim())) {
-            int quitados = tamanio;
-            raiz = null;
-            tamanio = 0;
-            return quitados;
-        }
-        NodoPrograma padre = buscarPadre(raiz, nombre.trim());
-        if (padre == null) {
-            return 0;
-        }
-        NodoPrograma objetivo;
-        if (padre.izquierdo != null && padre.izquierdo.getNombre().equalsIgnoreCase(nombre.trim())) {
-            objetivo = padre.izquierdo;
-            padre.izquierdo = null;
-        } else {
-            objetivo = padre.derecho;
-            padre.derecho = null;
-        }
-        int quitados = contar(objetivo);
-        tamanio -= quitados;
-        return quitados;
+    /** Busqueda por id, en preorden. O(n). @return el nodo o null. */
+    public NodoPrograma buscarPorId(int id) {
+        return buscarPorId(raiz, id);
     }
 
-    private NodoPrograma buscarPadre(NodoPrograma n, String nombreHijo) {
+    private NodoPrograma buscarPorId(NodoPrograma n, int id) {
         if (n == null) {
             return null;
         }
-        if ((n.izquierdo != null && n.izquierdo.getNombre().equalsIgnoreCase(nombreHijo))
-                || (n.derecho != null && n.derecho.getNombre().equalsIgnoreCase(nombreHijo))) {
+        if (n.getId() == id) {
             return n;
         }
-        NodoPrograma enIzq = buscarPadre(n.izquierdo, nombreHijo);
-        return enIzq != null ? enIzq : buscarPadre(n.derecho, nombreHijo);
+        NodoPrograma enIzq = buscarPorId(n.izquierdo, id);
+        return enIzq != null ? enIzq : buscarPorId(n.derecho, id);
+    }
+
+    /**
+     * Ids del nodo {@code id} y de todo su subarbol: se BUSCA el nodo y luego
+     * se RECORRE su subarbol en preorden. Sirve para filtrar los alumnos de un
+     * programa incluyendo sus subniveles. O(n).
+     * @return arreglo vacio si el id no existe.
+     */
+    public int[] idsDelSubarbol(int id) {
+        NodoPrograma inicio = buscarPorId(id);
+        int[] r = new int[contar(inicio)];
+        recolectarIds(inicio, r, new int[1]);
+        return r;
+    }
+
+    private void recolectarIds(NodoPrograma n, int[] r, int[] i) {
+        if (n == null) {
+            return;
+        }
+        r[i[0]++] = n.getId();
+        recolectarIds(n.izquierdo, r, i);
+        recolectarIds(n.derecho, r, i);
+    }
+
+    // ---- Eliminacion -------------------------------------------------------
+
+    /**
+     * Elimina un NIVEL HOJA (sin subniveles). Se busca al padre recorriendo el
+     * arbol y se pone en null el enlace que apunta a la hoja. La raiz no se
+     * elimina. O(n).
+     * @return true si se elimino; false si no existe, no es hoja o es la raiz.
+     */
+    public boolean eliminarHoja(int id) {
+        if (raiz == null || raiz.getId() == id) {
+            return false;
+        }
+        NodoPrograma padre = buscarPadre(raiz, id);
+        if (padre == null) {
+            return false;
+        }
+        if (padre.izquierdo != null && padre.izquierdo.getId() == id) {
+            if (!padre.izquierdo.esHoja()) {
+                return false;
+            }
+            padre.izquierdo = null;
+        } else {
+            if (!padre.derecho.esHoja()) {
+                return false;
+            }
+            padre.derecho = null;
+        }
+        tamanio--;
+        return true;
+    }
+
+    private NodoPrograma buscarPadre(NodoPrograma n, int idHijo) {
+        if (n == null) {
+            return null;
+        }
+        if ((n.izquierdo != null && n.izquierdo.getId() == idHijo)
+                || (n.derecho != null && n.derecho.getId() == idHijo)) {
+            return n;
+        }
+        NodoPrograma enIzq = buscarPadre(n.izquierdo, idHijo);
+        return enIzq != null ? enIzq : buscarPadre(n.derecho, idHijo);
     }
 
     private int contar(NodoPrograma n) {
@@ -190,91 +249,113 @@ public class ArbolProgramas {
 
     // ---- Altura ------------------------------------------------------------
 
-    /**
-     * Altura recursiva: altura(vacio) = 0;
-     * altura(n) = 1 + max(altura(izq), altura(der)). O(n).
-     */
+    /** altura(vacio) = 0; altura(n) = 1 + max(altura(izq), altura(der)). O(n). */
     public int altura() {
         return altura(raiz);
     }
 
     private int altura(NodoPrograma n) {
-        if (n == null) {
-            return 0;
-        }
-        return 1 + Math.max(altura(n.izquierdo), altura(n.derecho));
+        return n == null ? 0 : 1 + Math.max(altura(n.izquierdo), altura(n.derecho));
     }
 
     // ---- Recorridos (devuelven arreglos propios) ---------------------------
 
     /** PREORDEN: raiz → izquierdo → derecho. O(n). */
-    public String[] preorden() {
-        String[] r = new String[tamanio];
+    public NodoPrograma[] preorden() {
+        NodoPrograma[] r = new NodoPrograma[tamanio];
         preorden(raiz, r, new int[1]);
         return r;
     }
 
-    private void preorden(NodoPrograma n, String[] r, int[] i) {
+    private void preorden(NodoPrograma n, NodoPrograma[] r, int[] i) {
         if (n == null) {
             return;
         }
-        r[i[0]++] = n.getNombre();
+        r[i[0]++] = n;
         preorden(n.izquierdo, r, i);
         preorden(n.derecho, r, i);
     }
 
     /** INORDEN: izquierdo → raiz → derecho. O(n). */
-    public String[] inorden() {
-        String[] r = new String[tamanio];
+    public NodoPrograma[] inorden() {
+        NodoPrograma[] r = new NodoPrograma[tamanio];
         inorden(raiz, r, new int[1]);
         return r;
     }
 
-    private void inorden(NodoPrograma n, String[] r, int[] i) {
+    private void inorden(NodoPrograma n, NodoPrograma[] r, int[] i) {
         if (n == null) {
             return;
         }
         inorden(n.izquierdo, r, i);
-        r[i[0]++] = n.getNombre();
+        r[i[0]++] = n;
         inorden(n.derecho, r, i);
     }
 
     /** POSTORDEN: izquierdo → derecho → raiz. O(n). */
-    public String[] postorden() {
-        String[] r = new String[tamanio];
+    public NodoPrograma[] postorden() {
+        NodoPrograma[] r = new NodoPrograma[tamanio];
         postorden(raiz, r, new int[1]);
         return r;
     }
 
-    private void postorden(NodoPrograma n, String[] r, int[] i) {
+    private void postorden(NodoPrograma n, NodoPrograma[] r, int[] i) {
         if (n == null) {
             return;
         }
         postorden(n.izquierdo, r, i);
         postorden(n.derecho, r, i);
-        r[i[0]++] = n.getNombre();
+        r[i[0]++] = n;
     }
 
-    // ---- Dibujo ------------------------------------------------------------
+    // ---- Reportes basados en recorridos ------------------------------------
 
     /**
-     * Calcula la posicion de cada nodo para dibujarlo (ver {@link PosicionNodo}):
-     * el indice en el arreglo se asigna en preorden y la columna en inorden. O(n).
+     * "Reporte de estructura academica": recorrido en PREORDEN llevando la
+     * profundidad; cada linea se indenta segun su nivel, de modo que todo
+     * programa aparece antes que sus subniveles. O(n).
      */
-    public PosicionNodo[] dibujar() {
-        PosicionNodo[] salida = new PosicionNodo[tamanio];
-        ubicar(raiz, 0, -1, salida, new int[1], new int[1]);
-        return salida;
+    public String[] reporteEstructura() {
+        String[] lineas = new String[tamanio];
+        reporte(raiz, 0, "", lineas, new int[1]);
+        return lineas;
     }
 
-    private void ubicar(NodoPrograma n, int nivel, int padre, PosicionNodo[] salida,
-                        int[] indice, int[] columna) {
+    private void reporte(NodoPrograma n, int profundidad, String lado, String[] lineas, int[] i) {
         if (n == null) {
             return;
         }
-        int mio = indice[0]++;
-        ubicar(n.izquierdo, nivel + 1, mio, salida, indice, columna);
-        salida[mio] = new PosicionNodo(n.getNombre(), null, columna[0]++, nivel, padre);
-        ubicar(n.derecho, nivel + 1, mio, salida, indice, columna);
+        lineas[i[0]++] = "    ".repeat(profundidad) + (profundidad == 0 ? "" : "└─ ") + n.getNombre() + lado;
+        reporte(n.izquierdo, profundidad + 1, "  (izq.)", lineas, i);
+        reporte(n.derecho, profundidad + 1, "  (der.)", lineas, i);
+    }
+
+    /**
+     * "Conteo de alumnos por programa": recorrido en POSTORDEN. La llamada
+     * recursiva devuelve el total de cada subarbol; como los hijos se procesan
+     * ANTES que el padre, el total del padre es
+     * {@code directos(padre) + total(izq) + total(der)} sin volver a recorrer
+     * a los hijos. Las filas quedan en orden postorden. O(n) llamadas a
+     * {@code directos}.
+     *
+     * @param directos alumnos inscritos directamente en cada nodo.
+     */
+    public ConteoPrograma[] conteoPorPrograma(ToIntFunction<NodoPrograma> directos) {
+        ConteoPrograma[] filas = new ConteoPrograma[tamanio];
+        contarPostorden(raiz, 0, directos, filas, new int[1]);
+        return filas;
+    }
+
+    private int contarPostorden(NodoPrograma n, int profundidad, ToIntFunction<NodoPrograma> directos,
+                                ConteoPrograma[] filas, int[] i) {
+        if (n == null) {
+            return 0;
+        }
+        int izq = contarPostorden(n.izquierdo, profundidad + 1, directos, filas, i);
+        int der = contarPostorden(n.derecho, profundidad + 1, directos, filas, i);
+        int propios = directos.applyAsInt(n);
+        int total = propios + izq + der;
+        filas[i[0]++] = new ConteoPrograma(n, profundidad, propios, total);
+        return total;
     }
 }

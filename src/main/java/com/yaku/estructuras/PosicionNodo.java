@@ -3,8 +3,8 @@ package com.yaku.estructuras;
 /**
  * Coordenadas logicas de un nodo de arbol binario para dibujarlo.
  *
- * Los arboles de Yaku ({@link ArbolProgramas}, {@link ArbolBinarioBusqueda} y
- * {@link ArbolAVLSuscripciones}) calculan estas posiciones con un recorrido y
+ * El {@link ArbolAVLSuscripciones} (indice de saldos) calcula estas
+ * posiciones con un recorrido y
  * la interfaz grafica solo las traduce a pixeles (asi el paquete de
  * estructuras no depende de JavaFX):
  * <ul>

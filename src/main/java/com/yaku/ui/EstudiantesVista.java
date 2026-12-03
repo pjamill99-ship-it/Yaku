@@ -1,5 +1,6 @@
 package com.yaku.ui;
 
+import com.yaku.estructuras.NodoPrograma;
 import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Estudiante;
 import com.yaku.model.Suscripcion;
@@ -8,6 +9,7 @@ import com.yaku.service.Comando;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
 import com.yaku.service.HorarioService;
+import com.yaku.service.ProgramaService;
 import com.yaku.service.SuscripcionService;
 
 import javafx.geometry.Insets;
@@ -15,6 +17,7 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -37,17 +40,25 @@ import java.util.Optional;
  * Los datos vienen del recorrido en-orden del BST del servicio (orden por
  * apellido/nombre); el buscador usa la busqueda por prefijo del mismo arbol.
  * Registrar/editar/eliminar apilan su accion inversa en el {@link GestorDeshacer}.
+ *
+ * A la derecha, el panel "Programas" ({@link ProgramasPanel}, arbol binario):
+ * al elegir un programa la tabla muestra solo sus alumnos y los de todo su
+ * subarbol. El nivel de cada alumno se elige en el registro/edicion con un
+ * combo cuyo orden es el recorrido INORDEN del arbol.
  */
 public class EstudiantesVista extends VBox {
 
-    // Anchos de columna del prototipo: 108px 1.3fr 1.3fr 1.2fr 140px 84px 130px.
-    // Las tres "fr" son flexibles (crecen); el resto es fijo.
-    private static final double W_ID = 108, W_SUS = 140, W_SALDO = 84, W_ACC = 210;
+    // Anchos fijos de columna; ALUMNO y NIVEL son flexibles (crecen).
+    private static final double W_ID = 92, W_TEL = 108, W_SUS = 120, W_SALDO = 60, W_ACC = 196;
 
     private final EstudianteService servicio;
     private final SuscripcionService suscripciones;
     private final GestorDeshacer gestor;
     private final HorarioService horarios;
+    private final ProgramaService programas;
+    private ProgramasPanel panelProgramas;
+    /** Programa elegido en el arbol (null = todos). */
+    private NodoPrograma filtroPrograma;
 
     private final TextField busqueda = new TextField();
     private final Label subtitulo = new Label();
@@ -56,8 +67,10 @@ public class EstudiantesVista extends VBox {
     public EstudiantesVista(EstudianteService servicio,
                             SuscripcionService suscripciones,
                             HorarioService horarios,
+                            ProgramaService programas,
                             GestorDeshacer gestor) {
         this.horarios = horarios;
+        this.programas = programas;
         this.servicio = servicio;
         this.suscripciones = suscripciones;
         this.gestor = gestor;
@@ -66,11 +79,18 @@ public class EstudiantesVista extends VBox {
         HBox encabezado = construirEncabezado();
         HBox buscador = construirBuscador();
         VBox tabla = construirTabla();
-        getChildren().addAll(encabezado, buscador, tabla);
-        // Margenes exactos del prototipo: titulo 20px, buscador 16px.
-        VBox.setMargin(encabezado, new Insets(0, 0, 20, 0));
+        VBox principal = new VBox(buscador, tabla);
         VBox.setMargin(buscador, new Insets(0, 0, 16, 0));
         VBox.setVgrow(tabla, Priority.ALWAYS);   // la tabla llena el alto disponible
+        HBox.setHgrow(principal, Priority.ALWAYS);
+        panelProgramas = new ProgramasPanel(programas, n -> {
+            filtroPrograma = n;
+            refrescar();
+        }, this::refrescar);
+        HBox cuerpoPantalla = new HBox(18, principal, panelProgramas);
+        VBox.setVgrow(cuerpoPantalla, Priority.ALWAYS);
+        getChildren().addAll(encabezado, cuerpoPantalla);
+        VBox.setMargin(encabezado, new Insets(0, 0, 20, 0));
 
         refrescar();
     }
@@ -126,9 +146,9 @@ public class EstudiantesVista extends VBox {
         HBox head = filaBase("grid-head");
         head.getChildren().addAll(
                 fijo(th("ID"), W_ID),
-                flex(th("NOMBRE")),
-                flex(th("APELLIDO")),
-                flex(th("TELÉFONO")),
+                flex(th("ALUMNO")),
+                fijo(th("TELÉFONO"), W_TEL),
+                flex(th("NIVEL")),
                 fijo(th("SUSCRIPCIÓN"), W_SUS),
                 fijo(th("SALDO"), W_SALDO),
                 fijo(new Region(), W_ACC));   // columna de acciones sin titulo
@@ -139,9 +159,13 @@ public class EstudiantesVista extends VBox {
         HBox fila = filaBase("grid-row");
 
         Region idCel = fijo(celda(e.getId(), "cell-id"), W_ID);
-        Region nomCel = flex(celda(e.getNombre(), "cell-name"));
-        Region apeCel = flex(celda(e.getApellido(), null));
-        Region telCel = flex(celda(e.getTelefono(), "cell-mono"));
+        Region nomCel = flex(celda(e.getApellido() + ", " + e.getNombre(), "cell-name"));
+        Region telCel = fijo(celda(e.getTelefono(), "cell-mono"), W_TEL);
+        Label nivel = celda(programas.nombreNivel(e.getNivelId()), null);
+        if (e.getNivelId() == null) {
+            nivel.setStyle("-fx-text-fill:#9aa5a8;");
+        }
+        Region nivCel = flex(nivel);
 
         Suscripcion s = suscripciones.obtenerSuscripcion(e.getId());
 
@@ -162,7 +186,7 @@ public class EstudiantesVista extends VBox {
         accCel.setAlignment(Pos.CENTER_RIGHT);   // justify-content:flex-end del prototipo
         fijo(accCel, W_ACC);
 
-        fila.getChildren().addAll(idCel, nomCel, apeCel, telCel, susCel, saldo, accCel);
+        fila.getChildren().addAll(idCel, nomCel, telCel, nivCel, susCel, saldo, accCel);
         return fila;
     }
 
@@ -275,6 +299,9 @@ public class EstudiantesVista extends VBox {
         Estudiante[] lista = (texto == null || texto.isBlank())
                 ? servicio.listarTodos()          // recorrido in-orden del BST
                 : servicio.buscarPorNombre(texto);  // busqueda por prefijo del BST
+        if (filtroPrograma != null) {
+            lista = programas.filtrarPorPrograma(lista, filtroPrograma.getId());   // subarbol del programa
+        }
 
         cuerpo.getChildren().clear();
         for (Estudiante e : lista) {
@@ -295,17 +322,21 @@ public class EstudiantesVista extends VBox {
         cuerpo.getChildren().add(relleno);
 
         int total = servicio.cantidad();
-        subtitulo.setText("Alta, búsqueda y edición · " + total + " registrados");
+        subtitulo.setText("Alta, búsqueda y edición · " + total + " registrados"
+                + (filtroPrograma == null ? "" : " · programa «" + filtroPrograma.getNombre() + "»: " + lista.length));
     }
 
     private void registrarEstudiante() {
-        Optional<String[]> datosNuevos = dialogoDatos("Registrar alumno", "", "", "");
+        NodoPrograma[] nivelElegido = new NodoPrograma[1];
+        Optional<String[]> datosNuevos = dialogoDatos("Registrar alumno", "", "", "", null, nivelElegido);
         datosNuevos.ifPresent(v -> {
             try {
-                Estudiante e = servicio.registrar(v[0], v[1], v[2]);
+                Estudiante e = servicio.registrar(v[0], v[1], v[2],
+                        nivelElegido[0] == null ? null : nivelElegido[0].getId());
                 gestor.registrar(new Comando(
                         "Registro de " + e.getId(),
                         () -> servicio.descartar(e)));
+                panelProgramas.refrescar();
                 refrescar();
             } catch (RepositorioException ex) {
                 error("No se pudo registrar el estudiante", ex.getMessage());
@@ -317,14 +348,18 @@ public class EstudiantesVista extends VBox {
         String nombreViejo = actual.getNombre();
         String apellidoViejo = actual.getApellido();
         String telefonoViejo = actual.getTelefono();
-        Optional<String[]> datosNuevos =
-                dialogoDatos("Editar " + actual.getId(), nombreViejo, apellidoViejo, telefonoViejo);
+        Integer nivelViejo = actual.getNivelId();
+        NodoPrograma[] nivelElegido = new NodoPrograma[1];
+        Optional<String[]> datosNuevos = dialogoDatos("Editar " + actual.getId(), nombreViejo, apellidoViejo,
+                telefonoViejo, nivelViejo, nivelElegido);
         datosNuevos.ifPresent(v -> {
             try {
-                servicio.editar(actual.getId(), v[0], v[1], v[2]);
+                servicio.editar(actual.getId(), v[0], v[1], v[2],
+                        nivelElegido[0] == null ? null : nivelElegido[0].getId());
                 gestor.registrar(new Comando(
                         "Edicion de " + actual.getId(),
-                        () -> servicio.editar(actual.getId(), nombreViejo, apellidoViejo, telefonoViejo)));
+                        () -> servicio.editar(actual.getId(), nombreViejo, apellidoViejo, telefonoViejo, nivelViejo)));
+                panelProgramas.refrescar();
                 refrescar();
             } catch (RepositorioException ex) {
                 error("No se pudo editar el estudiante", ex.getMessage());
@@ -354,6 +389,7 @@ public class EstudiantesVista extends VBox {
                     gestor.registrar(new Comando(
                             "Eliminacion de " + e.getId(),
                             () -> servicio.restaurar(e)));
+                    panelProgramas.refrescar();
                     refrescar();
                 }
             }
@@ -364,8 +400,14 @@ public class EstudiantesVista extends VBox {
 
     // ---- Auxiliares de UI --------------------------------------------------
 
-    /** Dialogo con los tres campos; devuelve {nombre, apellido, telefono} o vacio si se cancela. */
-    private Optional<String[]> dialogoDatos(String titulo, String nombre, String apellido, String telefono) {
+    /**
+     * Dialogo con los datos del alumno y su nivel; devuelve {nombre, apellido,
+     * telefono} o vacio si se cancela. El nivel elegido se deja en
+     * {@code nivelElegido[0]} (null = sin nivel). Las opciones del combo son el
+     * "Listado de niveles": recorrido INORDEN del arbol de programas.
+     */
+    private Optional<String[]> dialogoDatos(String titulo, String nombre, String apellido, String telefono,
+                                            Integer nivelActual, NodoPrograma[] nivelElegido) {
         Dialog<String[]> dialogo = new Dialog<>();
         dialogo.setTitle(titulo);
         dialogo.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
@@ -381,10 +423,33 @@ public class EstudiantesVista extends VBox {
         grilla.addRow(0, new Label("Nombre:"), campoNombre);
         grilla.addRow(1, new Label("Apellido:"), campoApellido);
         grilla.addRow(2, new Label("Telefono:"), campoTelefono);
+        ComboBox<NodoPrograma> campoNivel = new ComboBox<>();
+        campoNivel.getItems().add(null);                               // "Sin nivel"
+        for (NodoPrograma n : programas.listadoDeNiveles()) {          // inorden
+            campoNivel.getItems().add(n);
+            if (nivelActual != null && n.getId() == nivelActual) {
+                campoNivel.setValue(n);
+            }
+        }
+        campoNivel.setButtonCell(new javafx.scene.control.ListCell<>() {
+            @Override protected void updateItem(NodoPrograma n, boolean vacio) {
+                super.updateItem(n, vacio);
+                setText(n == null ? "Sin nivel" : n.getNombre());
+            }
+        });
+        campoNivel.setCellFactory(lv -> new javafx.scene.control.ListCell<>() {
+            @Override protected void updateItem(NodoPrograma n, boolean vacio) {
+                super.updateItem(n, vacio);
+                setText(vacio ? null : n == null ? "Sin nivel" : n.getNombre() + (n.esHoja() ? "" : "  (programa)"));
+            }
+        });
+        campoNivel.setMaxWidth(Double.MAX_VALUE);
+        grilla.addRow(3, new Label("Nivel:"), campoNivel);
         dialogo.getDialogPane().setContent(grilla);
 
         dialogo.setResultConverter(boton -> {
             if (boton == ButtonType.OK) {
+                nivelElegido[0] = campoNivel.getValue();
                 return new String[]{
                         campoNombre.getText().trim(),
                         campoApellido.getText().trim(),

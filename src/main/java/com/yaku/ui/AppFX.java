@@ -3,6 +3,7 @@ package com.yaku.ui;
 import com.yaku.db.ConexionDB;
 import com.yaku.repository.AsistenciaRepositorySQL;
 import com.yaku.repository.HorarioRepositorySQL;
+import com.yaku.repository.ProgramaRepositorySQL;
 import com.yaku.repository.EstudianteRepositorySQL;
 import com.yaku.repository.IAsistenciaRepository;
 import com.yaku.repository.IHorarioRepository;
@@ -117,7 +118,7 @@ public class AppFX extends Application {
         horarioService = new HorarioService(horarioRepo);
         recepcionService = new RecepcionService(asistenciaService, horarioService);
         catalogoService = new CatalogoService(new PaqueteRepositorySQL());
-        programaService = new ProgramaService();
+        programaService = new ProgramaService(new ProgramaRepositorySQL(), estudianteRepo);
         gestorDeshacer = new GestorDeshacer();
         return true;
     }
@@ -182,7 +183,8 @@ public class AppFX extends Application {
         return switch (pantalla) {
             case "Inicio" -> new InicioVista(estudianteService, suscripcionService, asistenciaService,
                     catalogoService, horarioService, gestorDeshacer, this::seleccionar);
-            case "Estudiantes" -> new EstudiantesVista(estudianteService, suscripcionService, horarioService, gestorDeshacer);
+            case "Estudiantes" -> new EstudiantesVista(estudianteService, suscripcionService, horarioService,
+                    programaService, gestorDeshacer);
             case "Suscripciones" -> new SuscripcionesVista(estudianteService, suscripcionService, catalogoService, gestorDeshacer);
             case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService,
                     recepcionService, catalogoService, gestorDeshacer);

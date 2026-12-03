@@ -11,7 +11,9 @@ import com.yaku.model.RegistroAsistencia;
 import com.yaku.model.Suscripcion;
 import com.yaku.service.AsistenciaService;
 import com.yaku.service.HorarioService;
+import com.yaku.service.ProgramaService;
 import com.yaku.service.RecepcionService;
+import com.yaku.estructuras.ArbolProgramas;
 import com.yaku.service.CatalogoService;
 import com.yaku.service.Comando;
 import com.yaku.service.EstudianteService;
@@ -54,6 +56,7 @@ class RepositoriosH2IntegracionTest {
             st.execute("DELETE FROM asistencias");
             st.execute("DELETE FROM suscripciones");
             st.execute("DELETE FROM estudiantes");
+            st.execute("DELETE FROM programas WHERE id > 9");   // deja la estructura sembrada
         }
         estudiantes.guardar(new Estudiante("EST001", "Mateo", "Quispe", "900"));
         estudiantes.guardar(new Estudiante("EST002", "Valentina", "Rojas", "901"));
@@ -118,6 +121,44 @@ class RepositoriosH2IntegracionTest {
         assertEquals(1, horarios.contarPorEstudiante("EST007"));
         assertThrows(RepositorioException.class,
                 () -> horarios.reemplazarDe("EST999", new Horario[]{new Horario("EST999", 1, 1)}));
+    }
+
+    @Test
+    @DisplayName("Arbol de programas desde la BD || tabla vacia o sembrada; alumnos en Basico y Avanzado; agregar 'Master' bajo Avanzado; eliminar niveles || arbol de 9 nodos; filtro Formativo = subarbol; conteo postorden; Master persiste al reconstruir; no se elimina nivel con alumnos")
+    void programasPersistidos() {
+        ProgramaService ps = new ProgramaService(new ProgramaRepositorySQL(), estudiantes);
+        ArbolProgramas a = ps.arbol();
+        assertEquals(9, a.tamanio());
+        int basico = a.buscar("Básico").getId();
+        int avanzado = a.buscar("Avanzado").getId();
+        estudiantes.actualizar(new Estudiante("EST001", "Mateo", "Quispe", "900", basico));
+        estudiantes.actualizar(new Estudiante("EST002", "Valentina", "Rojas", "901", avanzado));
+        assertEquals(basico, estudiantes.buscarPorId("EST001").getNivelId());
+
+        Estudiante[] todos = estudiantes.listarTodos().toArray(new Estudiante[0]);
+        Estudiante[] formativo = ps.filtrarPorPrograma(todos, a.buscar("Formativo").getId());
+        assertEquals(1, formativo.length);
+        assertEquals("EST001", formativo[0].getId());
+        assertEquals(2, ps.filtrarPorPrograma(todos, a.getRaiz().getId()).length);
+
+        ArbolProgramas.ConteoPrograma[] conteo = ps.conteoPorPrograma();
+        assertEquals(2, conteo[conteo.length - 1].total());           // raiz al final (postorden)
+
+        assertEquals(ProgramaService.Resultado.HECHO, ps.agregarSubnivel(avanzado, "Master", ArbolProgramas.Lado.IZQUIERDO));
+        assertEquals(ProgramaService.Resultado.LADO_OCUPADO, ps.agregarSubnivel(avanzado, "Otro", ArbolProgramas.Lado.IZQUIERDO));
+        assertEquals(ProgramaService.Resultado.NOMBRE_REPETIDO, ps.agregarSubnivel(avanzado, "básico", ArbolProgramas.Lado.DERECHO));
+        ProgramaService recargado = new ProgramaService(new ProgramaRepositorySQL(), estudiantes);
+        assertEquals("Master", recargado.arbol().buscarPorId(avanzado).getIzquierdo().getNombre());
+        assertEquals(10, recargado.arbol().tamanio());
+
+        assertEquals(ProgramaService.Resultado.TIENE_ALUMNOS, ps.eliminarNivel(basico));
+        assertEquals(ProgramaService.Resultado.NO_ES_HOJA, ps.eliminarNivel(avanzado));
+        assertEquals(ProgramaService.Resultado.ES_RAIZ, ps.eliminarNivel(a.getRaiz().getId()));
+        int master = ps.arbol().buscar("Master").getId();
+        assertEquals(ProgramaService.Resultado.HECHO, ps.eliminarNivel(master));
+        assertEquals(9, new ProgramaService(new ProgramaRepositorySQL(), estudiantes).arbol().tamanio());
+        assertThrows(RepositorioException.class,                        // FK estudiantes.nivel_id
+                () -> estudiantes.actualizar(new Estudiante("EST001", "M", "Q", "9", 999)));
     }
 
     @Test

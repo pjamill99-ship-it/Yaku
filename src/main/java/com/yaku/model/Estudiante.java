@@ -6,12 +6,19 @@ public class Estudiante {
     private String nombre;
     private String apellido;
     private String telefono;
+    /** Nivel (id del nodo en el arbol de programas), o null si aun no tiene. */
+    private Integer nivelId;
 
     public Estudiante(String id, String nombre, String apellido, String telefono) {
+        this(id, nombre, apellido, telefono, null);
+    }
+
+    public Estudiante(String id, String nombre, String apellido, String telefono, Integer nivelId) {
         this.id = id;
         this.nombre = nombre;
         this.apellido = apellido;
         this.telefono = telefono;
+        this.nivelId = nivelId;
     }
 
     public String getId() { return id; }
@@ -25,6 +32,9 @@ public class Estudiante {
 
     public String getTelefono() { return telefono; }
     public void setTelefono(String telefono) { this.telefono = telefono; }
+
+    public Integer getNivelId() { return nivelId; }
+    public void setNivelId(Integer nivelId) { this.nivelId = nivelId; }
 
     @Override
     public String toString() {

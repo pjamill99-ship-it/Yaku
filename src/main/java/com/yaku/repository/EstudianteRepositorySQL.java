@@ -19,12 +19,13 @@ public class EstudianteRepositorySQL implements IEstudianteRepository {
 
     @Override
     public void guardar(Estudiante e) {
-        String sql = "INSERT INTO estudiantes (id, nombre, apellido, telefono) VALUES (?, ?, ?, ?)";
+        String sql = "INSERT INTO estudiantes (id, nombre, apellido, telefono, nivel_id) VALUES (?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conexion().prepareStatement(sql)) {
             ps.setString(1, e.getId());
             ps.setString(2, e.getNombre());
             ps.setString(3, e.getApellido());
             ps.setString(4, e.getTelefono());
+            ps.setObject(5, e.getNivelId(), Types.INTEGER);
             ps.executeUpdate();
         } catch (SQLException ex) {
             throw new RepositorioException("No se pudo guardar el estudiante", ex);
@@ -33,12 +34,13 @@ public class EstudianteRepositorySQL implements IEstudianteRepository {
 
     @Override
     public void actualizar(Estudiante e) {
-        String sql = "UPDATE estudiantes SET nombre = ?, apellido = ?, telefono = ? WHERE id = ?";
+        String sql = "UPDATE estudiantes SET nombre = ?, apellido = ?, telefono = ?, nivel_id = ? WHERE id = ?";
         try (PreparedStatement ps = conexion().prepareStatement(sql)) {
             ps.setString(1, e.getNombre());
             ps.setString(2, e.getApellido());
             ps.setString(3, e.getTelefono());
-            ps.setString(4, e.getId());
+            ps.setObject(4, e.getNivelId(), Types.INTEGER);
+            ps.setString(5, e.getId());
             ps.executeUpdate();
         } catch (SQLException ex) {
             throw new RepositorioException("No se pudo actualizar el estudiante", ex);
@@ -94,12 +96,28 @@ public class EstudianteRepositorySQL implements IEstudianteRepository {
         }
     }
 
+    @Override
+    public int contarPorNivel(int nivelId) {
+        try (PreparedStatement ps = conexion().prepareStatement(
+                "SELECT COUNT(*) FROM estudiantes WHERE nivel_id = ?")) {
+            ps.setInt(1, nivelId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException ex) {
+            throw new RepositorioException("No se pudo contar los alumnos del nivel", ex);
+        }
+    }
+
     private Estudiante mapear(ResultSet rs) throws SQLException {
+        int nivel = rs.getInt("nivel_id");
+        Integer nivelId = rs.wasNull() ? null : nivel;   // wasNull se refiere a la ultima columna leida
         return new Estudiante(
                 rs.getString("id"),
                 rs.getString("nombre"),
                 rs.getString("apellido"),
-                rs.getString("telefono")
+                rs.getString("telefono"),
+                nivelId
         );
     }
 }

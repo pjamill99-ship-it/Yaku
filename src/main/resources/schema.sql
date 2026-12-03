@@ -1,11 +1,30 @@
 -- Esquema de la base de datos embebida H2 (se crea al iniciar la aplicacion).
 
+-- Programas y niveles de la academia (arbol binario ArbolProgramas). Cada
+-- fila cuelga de su padre (padre_id) en el lado IZQUIERDO o DERECHO.
+CREATE TABLE IF NOT EXISTS programas (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nombre VARCHAR(60) NOT NULL UNIQUE,
+    padre_id INT,
+    lado VARCHAR(9),
+    FOREIGN KEY (padre_id) REFERENCES programas(id),
+    UNIQUE (padre_id, lado),
+    CHECK (lado IN ('IZQUIERDO', 'DERECHO'))
+);
+
 CREATE TABLE IF NOT EXISTS estudiantes (
     id VARCHAR(10) PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL,
     apellido VARCHAR(100) NOT NULL,
-    telefono VARCHAR(15)
+    telefono VARCHAR(15),
+    nivel_id INT
 );
+
+-- Nivel del alumno (nodo del arbol de programas). Para bases ya creadas se
+-- agrega la columna y su clave foranea si aun no existen.
+ALTER TABLE estudiantes ADD COLUMN IF NOT EXISTS nivel_id INT;
+ALTER TABLE estudiantes ADD CONSTRAINT IF NOT EXISTS fk_estudiante_nivel
+    FOREIGN KEY (nivel_id) REFERENCES programas(id);
 
 CREATE TABLE IF NOT EXISTS suscripciones (
     id INT AUTO_INCREMENT PRIMARY KEY,

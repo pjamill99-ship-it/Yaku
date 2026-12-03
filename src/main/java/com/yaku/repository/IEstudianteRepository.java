@@ -27,6 +27,9 @@ public interface IEstudianteRepository {
     /** Devuelve todos los estudiantes, ordenados por apellido y nombre. */
     List<Estudiante> listarTodos();
 
+    /** Cuantos alumnos estan inscritos directamente en ese nivel (nodo del arbol de programas). */
+    int contarPorNivel(int nivelId);
+
     /** Devuelve el id mas alto registrado (ej: "EST007"), o null si no hay ninguno. */
     String obtenerUltimoId();
 }

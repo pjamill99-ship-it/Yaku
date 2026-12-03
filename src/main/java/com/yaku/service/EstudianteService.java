@@ -72,7 +72,12 @@ public class EstudianteService {
 
     /** Registra un estudiante con id autogenerado y lo devuelve ya persistido. */
     public Estudiante registrar(String nombre, String apellido, String telefono) {
-        Estudiante nuevo = new Estudiante(generarNuevoId(), nombre, apellido, telefono);
+        return registrar(nombre, apellido, telefono, null);
+    }
+
+    /** Registra un estudiante en un nivel del arbol de programas ({@code nivelId} puede ser null). */
+    public Estudiante registrar(String nombre, String apellido, String telefono, Integer nivelId) {
+        Estudiante nuevo = new Estudiante(generarNuevoId(), nombre, apellido, telefono, nivelId);
         repositorio.guardar(nuevo);
         indicePorNombre.insertar(nuevo);
         return nuevo;
@@ -80,6 +85,12 @@ public class EstudianteService {
 
     /** Actualiza los datos de un estudiante. Devuelve el estudiante actualizado, o null si no existe. */
     public Estudiante editar(String id, String nombre, String apellido, String telefono) {
+        Estudiante actual = repositorio.buscarPorId(id);
+        return actual == null ? null : editar(id, nombre, apellido, telefono, actual.getNivelId());
+    }
+
+    /** Actualiza datos y nivel del estudiante. Devuelve el estudiante actualizado, o null si no existe. */
+    public Estudiante editar(String id, String nombre, String apellido, String telefono, Integer nivelId) {
         Estudiante actual = repositorio.buscarPorId(id);
         if (actual == null) {
             return null;
@@ -89,6 +100,7 @@ public class EstudianteService {
         actual.setNombre(nombre);
         actual.setApellido(apellido);
         actual.setTelefono(telefono);
+        actual.setNivelId(nivelId);
         repositorio.actualizar(actual);
         // Se reinserta con la clave nueva.
         indicePorNombre.insertar(actual);
