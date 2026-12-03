@@ -5,42 +5,46 @@ import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Estudiante;
 import com.yaku.model.Paquete;
 import com.yaku.model.Suscripcion;
+import com.yaku.repository.RepositorioException;
+import com.yaku.service.CatalogoService;
+import com.yaku.service.Comando;
 import com.yaku.service.EstudianteService;
+import com.yaku.service.GestorDeshacer;
 import com.yaku.service.SuscripcionService;
 
-import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
-import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
-import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.util.StringConverter;
 
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Modulo de suscripciones (rediseno Claude Design).
+ * Modulo de suscripciones.
  *
- * Muestra el catalogo de paquetes de clases (arreglo propio
- * {@link CatalogoPaquetes}, administrable desde "Gestionar catalogo") y la
- * tabla de suscripciones con sus estados y saldos. Reutiliza {@link TablaGrid} para la tabla. Las acciones son
- * abonar clases (crea o recarga la suscripcion) y cancelar. Segun el modelo del
- * producto, abonar/cancelar NO son deshacibles.
+ * <ul>
+ *   <li><b>Catalogo de paquetes</b> (arreglo {@link CatalogoPaquetes}): tabla
+ *       con Agregar, Editar y Eliminar (insertar, actualizar y eliminar con
+ *       desplazamiento), busqueda secuencial por cantidad de clases, orden por
+ *       precio por clase e "Importar paquetes promocionales" (fusion). Antes
+ *       de cada cambio se copia el arreglo y la copia se apila en el deshacer.</li>
+ *   <li><b>Suscripciones</b>: tabla ordenada por apellido (inorden del ABB de
+ *       estudiantes) con Abonar y Cancelar; Cancelar se habilita segun el
+ *       grafo de estados.</li>
+ *   <li><b>Indice de saldos (AVL)</b>: seccion plegable {@link IndiceSaldosPanel}.</li>
+ * </ul>
  */
 public class SuscripcionesVista extends VBox {
 
@@ -50,12 +54,26 @@ public class SuscripcionesVista extends VBox {
 
     private final EstudianteService estudiantes;
     private final SuscripcionService suscripciones;
-
-    /** Contenedor de las tarjetas del catalogo (se reconstruye al gestionar el catalogo). */
-    private final HBox filaCatalogo = new HBox(14);
+    private final CatalogoService catalogos;
+    private final GestorDeshacer gestor;
 
     /** Seccion plegable con el indice AVL de saldos. */
     private final IndiceSaldosPanel panelIndice;
+
+    private final Label ocupacionCatalogo = new Label();
+    private final Label estadoCatalogo = new Label();
+    private final TextField campoBuscarClases = new TextField();
+    private int resaltadoCatalogo = -1;
+
+    private final TablaGrid tablaCatalogo = new TablaGrid(new TablaGrid.Columna[]{
+            new TablaGrid.Columna("POS.", 60, false),
+            new TablaGrid.Columna("PAQUETE", 0, false),
+            new TablaGrid.Columna("CLASES", 90, true),
+            new TablaGrid.Columna("PRECIO", 110, true),
+            new TablaGrid.Columna("S/ POR CLASE", 130, true),
+            new TablaGrid.Columna("", 90, true)},
+            "El catálogo está vacío. Usa \"Agregar\" para crear un paquete.")
+            .conCabecera("Catálogo de paquetes");
 
     private final TablaGrid tabla = new TablaGrid(new TablaGrid.Columna[]{
             new TablaGrid.Columna("ALUMNO", 0, false),
@@ -63,22 +81,27 @@ public class SuscripcionesVista extends VBox {
             new TablaGrid.Columna("CLASES", 120, true),
             new TablaGrid.Columna("INICIO", 130, false),
             new TablaGrid.Columna("ACCIONES", 210, true)},
-            "Aún no hay suscripciones. Usa \"Abonar clases\" para crear una.");
+            "Aún no hay suscripciones. Usa \"Abonar clases\" para crear una.")
+            .conCabecera("Suscripciones");
 
-    public SuscripcionesVista(EstudianteService estudiantes, SuscripcionService suscripciones) {
+    public SuscripcionesVista(EstudianteService estudiantes, SuscripcionService suscripciones,
+                              CatalogoService catalogos, GestorDeshacer gestor) {
         this.estudiantes = estudiantes;
         this.suscripciones = suscripciones;
+        this.catalogos = catalogos;
+        this.gestor = gestor;
         this.panelIndice = new IndiceSaldosPanel(suscripciones, estudiantes);
 
         setSpacing(0);
         HBox encabezado = construirEncabezado();
-        construirCatalogo();
-        getChildren().addAll(encabezado, filaCatalogo, tabla, panelIndice);
+        VBox catalogo = construirSeccionCatalogo();
+        getChildren().addAll(encabezado, catalogo, tabla, panelIndice);
+        VBox.setMargin(encabezado, new Insets(0, 0, 20, 0));
+        VBox.setMargin(catalogo, new Insets(0, 0, 18, 0));
         VBox.setMargin(panelIndice, new Insets(18, 0, 0, 0));
         tabla.setMinHeight(320);
-        VBox.setMargin(encabezado, new Insets(0, 0, 20, 0));
-        VBox.setMargin(filaCatalogo, new Insets(0, 0, 18, 0));
 
+        refrescarCatalogo();
         refrescar();
     }
 
@@ -87,83 +110,180 @@ public class SuscripcionesVista extends VBox {
     private HBox construirEncabezado() {
         Label titulo = new Label("Suscripciones");
         titulo.getStyleClass().add("h1");
-        Label sub = new Label("Paquetes de clases prepagadas y estados");
+        Label sub = new Label("Catálogo de paquetes, saldos de clases prepagadas y estados");
         sub.getStyleClass().add("subtitle");
         VBox textos = new VBox(5, titulo, sub);
 
         Region esp = new Region();
         HBox.setHgrow(esp, Priority.ALWAYS);
 
-        Button gestionar = new Button("Gestionar catálogo");
-        gestionar.getStyleClass().add("btn-secondary");
-        gestionar.setOnAction(e -> gestionarCatalogo());
-
         Button abonar = new Button("Abonar clases");
         abonar.getStyleClass().add("btn-primary");
         abonar.setOnAction(e -> abonarClases(null));
 
-        HBox fila = new HBox(10, textos, esp, gestionar, abonar);
+        HBox fila = new HBox(10, textos, esp, abonar);
         fila.setAlignment(Pos.BOTTOM_LEFT);
         return fila;
     }
 
-    // ---- Catalogo de paquetes ---------------------------------------------
+    // ---- Catalogo de paquetes (arreglo) -------------------------------------
 
-    /** Pinta una tarjeta por paquete recorriendo el arreglo del catalogo. */
-    private void construirCatalogo() {
-        HBox fila = filaCatalogo;
-        fila.getChildren().clear();
-        CatalogoPaquetes catalogo = suscripciones.catalogo();
-        Paquete[] paquetes = catalogo.recorrer();
-        int mejor = catalogo.indiceMejorPrecio();
-        for (int i = 0; i < paquetes.length; i++) {
-            Paquete p = paquetes[i];
-            fila.getChildren().add(tarjetaPaquete(
-                    p.nombre() + (i == mejor ? "  ★" : ""),
-                    p.clases() + " clases",
-                    String.format("S/ %.0f", p.precio()),
-                    String.format(ES_PE, "S/ %.2f / clase", CatalogoPaquetes.precioPorClase(p))));
-        }
-        fila.getChildren().add(tarjetaPaquete(
-                "Personalizado",
-                "Elige la cantidad",
-                String.format("S/ %.2f", Paquete.PRECIO_POR_CLASE),
-                "por clase"));
-        for (Node card : fila.getChildren()) {
-            HBox.setHgrow(card, Priority.ALWAYS);
-            ((Region) card).setMaxWidth(Double.MAX_VALUE);
-        }
-    }
+    private VBox construirSeccionCatalogo() {
+        Label tag = new Label("Arreglo Paquete[" + CatalogoService.CAPACIDAD + "] + contador");
+        tag.getStyleClass().add("estructura-tag");
+        ocupacionCatalogo.getStyleClass().add("muted");
 
-    private Region tarjetaPaquete(String nombre, String detalle, String precio, String porClase) {
-        Label lNombre = new Label(nombre);
-        lNombre.getStyleClass().add("pkg-nombre");
-        Label lDetalle = new Label(detalle);
-        lDetalle.getStyleClass().add("pkg-detalle");
-        VBox izq = new VBox(2, lNombre, lDetalle);
+        Button agregar = new Button("+ Agregar paquete");
+        agregar.getStyleClass().add("btn-secondary");
+        agregar.setOnAction(e -> agregarPaquete());
+        Button ordenar = new Button("Ordenar por S/ por clase");
+        ordenar.getStyleClass().add("btn-secondary");
+        ordenar.setOnAction(e -> aplicar(catalogos.ordenarPorPrecioPorClase(), "Catálogo: ordenar por precio por clase"));
+        Button importar = new Button("Importar paquetes promocionales");
+        importar.getStyleClass().add("btn-secondary");
+        importar.setOnAction(e -> importarPromociones());
 
-        Label lPrecio = new Label(precio);
-        lPrecio.getStyleClass().add("pkg-precio");
-        Label lPorClase = new Label(porClase);
-        lPorClase.getStyleClass().add("pkg-porclase");
-        VBox der = new VBox(0, lPrecio, lPorClase);
-        der.setAlignment(Pos.CENTER_RIGHT);
+        campoBuscarClases.setPromptText("N.º de clases");
+        campoBuscarClases.setPrefWidth(110);
+        campoBuscarClases.setOnAction(e -> buscarPorClases());
+        Button buscar = new Button("Buscar");
+        buscar.getStyleClass().add("btn-secondary");
+        buscar.setOnAction(e -> buscarPorClases());
 
         Region esp = new Region();
         HBox.setHgrow(esp, Priority.ALWAYS);
+        HBox barra = new HBox(10, tag, ocupacionCatalogo, esp, campoBuscarClases, buscar, agregar, ordenar, importar);
+        barra.setAlignment(Pos.CENTER_LEFT);
 
-        HBox card = new HBox(izq, esp, der);
-        card.getStyleClass().add("pkg-card");
-        card.setAlignment(Pos.CENTER_LEFT);
-        return card;
+        estadoCatalogo.getStyleClass().add("muted");
+        tablaCatalogo.setMinHeight(150);
+        return new VBox(10, barra, tablaCatalogo, estadoCatalogo);
     }
 
-    // ---- Tabla -------------------------------------------------------------
+    /** Recorre el arreglo y pinta una fila por posicion ocupada; ★ en el mejor precio por clase. */
+    private void refrescarCatalogo() {
+        CatalogoPaquetes catalogo = catalogos.catalogo();
+        Paquete[] paquetes = catalogo.recorrer();
+        int mejor = catalogo.indiceMejorPrecio();
+        Node[][] filas = new Node[paquetes.length][];
+        for (int i = 0; i < paquetes.length; i++) {
+            filas[i] = filaPaquete(i, paquetes[i], i == mejor);
+        }
+        tablaCatalogo.mostrar(filas);
+        ocupacionCatalogo.setText("ocupación " + catalogo.tamanio() + " / " + catalogo.capacidad());
+        tablaCatalogo.setContador(catalogo.estaLleno() ? "capacidad alcanzada" : (catalogo.capacidad()
+                - catalogo.tamanio()) + " posiciones libres");
+    }
+
+    private Node[] filaPaquete(int i, Paquete p, boolean mejor) {
+        Label pos = TablaGrid.celda(String.valueOf(i), "cell-mono");
+        Label nombre = TablaGrid.celda(p.nombre(), null);
+        nombre.setStyle("-fx-font-weight:600;");
+        HBox celdaNombre = new HBox(8, nombre);
+        celdaNombre.setAlignment(Pos.CENTER_LEFT);
+        if (mejor) {
+            Label badge = new Label("★ mejor precio por clase");
+            badge.getStyleClass().addAll("badge", "badge-activa");
+            celdaNombre.getChildren().add(badge);
+        }
+        if (i == resaltadoCatalogo) {
+            Label hallado = new Label("encontrado");
+            hallado.getStyleClass().addAll("badge", "badge-agotada");
+            celdaNombre.getChildren().add(hallado);
+        }
+        Label clases = TablaGrid.celda(String.valueOf(p.clases()), "cell-mono");
+        Label precio = TablaGrid.celda(String.format(ES_PE, "S/ %.2f", p.precio()), "cell-mono");
+        Label porClase = TablaGrid.celda(String.format(ES_PE, "S/ %.2f", CatalogoPaquetes.precioPorClase(p)), "cell-mono");
+
+        Button editar = TablaGrid.botonIcono(TablaGrid.ICONO_EDITAR, false);
+        editar.setOnAction(e -> editarPaquete(i));
+        Button eliminar = TablaGrid.botonIcono(TablaGrid.ICONO_ELIMINAR, true);
+        eliminar.setOnAction(e -> eliminarPaquete(i, p));
+        HBox acciones = new HBox(6, editar, eliminar);
+        acciones.setAlignment(Pos.CENTER_RIGHT);
+        return new Node[]{pos, celdaNombre, clases, precio, porClase, acciones};
+    }
+
+    private void agregarPaquete() {
+        if (catalogos.catalogo().estaLleno()) {
+            error("Catálogo lleno", "Se alcanzó la capacidad del arreglo (" + CatalogoService.CAPACIDAD
+                    + " paquetes). Elimina uno antes de agregar otro.");
+            return;
+        }
+        dialogoPaquete("Agregar paquete", null).ifPresent(p ->
+                aplicar(catalogos.agregar(p), "Catálogo: agregar «" + p.nombre() + "»"));
+    }
+
+    private void editarPaquete(int i) {
+        Paquete actual = catalogos.catalogo().obtener(i);
+        dialogoPaquete("Editar paquete", actual).ifPresent(p ->
+                aplicar(catalogos.editar(i, p), "Catálogo: editar «" + actual.nombre() + "»"));
+    }
+
+    private void eliminarPaquete(int i, Paquete p) {
+        Alert c = new Alert(Alert.AlertType.CONFIRMATION, "¿Eliminar el paquete «" + p.nombre()
+                + "»? Los paquetes siguientes se desplazan una posición.", ButtonType.YES, ButtonType.NO);
+        c.setHeaderText(null);
+        if (c.showAndWait().orElse(ButtonType.NO) == ButtonType.YES) {
+            aplicar(catalogos.eliminar(i), "Catálogo: eliminar «" + p.nombre() + "»");
+        }
+    }
+
+    private void importarPromociones() {
+        CatalogoService.Cambio cambio = catalogos.importarPromociones();
+        switch (cambio.resultado()) {
+            case SIN_CAMBIOS -> info("Catálogo al día", "Las promociones de temporada ya estaban en el catálogo.");
+            case CATALOGO_LLENO -> error("Catálogo lleno", "Las promociones no caben en el arreglo de "
+                    + CatalogoService.CAPACIDAD + " posiciones.");
+            default -> {
+                aplicar(cambio, "Catálogo: importar " + cambio.agregados() + " promoción(es)");
+                estadoCatalogo.setText("Se fusionaron " + cambio.agregados()
+                        + " paquete(s) de temporada sin duplicar nombres.");
+            }
+        }
+    }
+
+    /**
+     * Aplica el resultado de un cambio del catalogo: si se hizo, apila en el
+     * deshacer la restauracion de la copia anterior del arreglo.
+     */
+    private void aplicar(CatalogoService.Cambio cambio, String descripcion) {
+        switch (cambio.resultado()) {
+            case NOMBRE_REPETIDO -> error("Nombre repetido", "Ya existe otro paquete con ese nombre.");
+            case CATALOGO_LLENO -> error("Catálogo lleno", "Se alcanzó la capacidad del arreglo ("
+                    + CatalogoService.CAPACIDAD + " paquetes).");
+            case SIN_CAMBIOS -> { }
+            case HECHO -> {
+                gestor.registrar(new Comando(descripcion, () -> catalogos.restaurar(cambio.anterior())));
+                estadoCatalogo.setText(descripcion + " · se guardó una copia del arreglo para poder deshacer.");
+            }
+        }
+        resaltadoCatalogo = -1;
+        refrescarCatalogo();
+    }
+
+    /** Busqueda secuencial en el arreglo por cantidad de clases. */
+    private void buscarPorClases() {
+        try {
+            int clases = Integer.parseInt(campoBuscarClases.getText().trim());
+            resaltadoCatalogo = catalogos.catalogo().buscarPorClases(clases);
+            estadoCatalogo.setText(resaltadoCatalogo == -1
+                    ? "Búsqueda secuencial: no hay un paquete de " + clases + " clases."
+                    : "Búsqueda secuencial: paquete de " + clases + " clases en la posición " + resaltadoCatalogo + ".");
+        } catch (NumberFormatException ex) {
+            resaltadoCatalogo = -1;
+            estadoCatalogo.setText("Ingresa un número de clases para buscar.");
+        }
+        refrescarCatalogo();
+    }
+
+    // ---- Tabla de suscripciones --------------------------------------------
 
     /**
      * Las filas salen ya ordenadas por apellido y nombre porque se recorre el
-     * ABB de estudiantes en inorden (no se ordena con Comparator). Se hacen dos
-     * pasadas: una cuenta los alumnos con suscripcion y la otra arma las filas.
+     * ABB de estudiantes en inorden (no se ordena con Comparator); el saldo de
+     * cada alumno se consulta en el AVL. Se hacen dos pasadas: una cuenta los
+     * alumnos con suscripcion y la otra arma las filas.
      */
     private void refrescar() {
         Estudiante[] ordenados = estudiantes.listarTodos();
@@ -183,11 +303,11 @@ public class SuscripcionesVista extends VBox {
             }
         }
         tabla.mostrar(celdas);
+        tabla.setContador(conSuscripcion + " suscripciones");
         panelIndice.refrescar();
     }
 
     private Node[] construirFila(Estudiante e, Suscripcion s) {
-        // Alumno: nombre + id (dos lineas)
         Label nombre = new Label(e.getNombre() + " " + e.getApellido());
         nombre.getStyleClass().add("grid-cell");
         nombre.setStyle("-fx-font-weight:500;");
@@ -218,228 +338,34 @@ public class SuscripcionesVista extends VBox {
 
     // ---- Acciones ----------------------------------------------------------
 
-    /** Abre el dialogo de abono y aplica el abono. Si {@code fijo} no es null, el alumno viene dado. */
     private void abonarClases(Estudiante fijo) {
-        Estudiante[] alumnos = estudiantes.listarTodos();
-        if (fijo == null && alumnos.length == 0) {
-            error("Sin alumnos", "Primero registra un alumno en la pestaña Estudiantes.");
-            return;
-        }
-
-        ComboBox<Estudiante> comboAlumno = new ComboBox<>(FXCollections.observableArrayList(alumnos));
-        comboAlumno.setConverter(new StringConverter<>() {
-            @Override public String toString(Estudiante e) {
-                return e == null ? "" : e.getNombre() + " " + e.getApellido() + " (" + e.getId() + ")";
+        try {
+            if (DialogoAbono.mostrar(fijo, estudiantes, suscripciones, catalogos, gestor)) {
+                refrescar();
             }
-            @Override public Estudiante fromString(String s) { return null; }
-        });
-        comboAlumno.setMaxWidth(Double.MAX_VALUE);
-        if (fijo != null) {
-            comboAlumno.getSelectionModel().select(fijo);
-            comboAlumno.setDisable(true);
+        } catch (RepositorioException ex) {
+            error("No se pudo abonar", ex.getMessage());
         }
-
-        Paquete[] estandar = suscripciones.catalogo().recorrer();
-        ComboBox<String> comboPaquete = new ComboBox<>();
-        for (Paquete p : estandar) {
-            comboPaquete.getItems().add(
-                    p.nombre() + " — " + p.clases() + " clases (S/ " + String.format("%.0f", p.precio()) + ")");
-        }
-        comboPaquete.getItems().add("Personalizado…");
-        comboPaquete.getSelectionModel().selectFirst();
-        comboPaquete.setMaxWidth(Double.MAX_VALUE);
-
-        TextField campoClases = new TextField();
-        campoClases.setPromptText("N.º de clases");
-        campoClases.setDisable(true);
-        comboPaquete.valueProperty().addListener((o, ov, nv) ->
-                campoClases.setDisable(comboPaquete.getSelectionModel().getSelectedIndex() != estandar.length));
-
-        GridPane grilla = new GridPane();
-        grilla.setHgap(10);
-        grilla.setVgap(10);
-        grilla.setPadding(new Insets(16));
-        grilla.addRow(0, new Label("Alumno:"), comboAlumno);
-        grilla.addRow(1, new Label("Paquete:"), comboPaquete);
-        grilla.addRow(2, new Label("Clases:"), campoClases);
-
-        Dialog<ButtonType> dialogo = new Dialog<>();
-        dialogo.setTitle("Abonar clases");
-        dialogo.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-        dialogo.getDialogPane().setContent(grilla);
-
-        if (dialogo.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
-            return;
-        }
-
-        Estudiante alumno = comboAlumno.getValue();
-        if (alumno == null) {
-            error("Falta el alumno", "Selecciona un alumno.");
-            return;
-        }
-
-        int idx = comboPaquete.getSelectionModel().getSelectedIndex();
-        int clases;
-        if (idx >= 0 && idx < estandar.length) {
-            clases = estandar[idx].clases();
-        } else {
-            try {
-                clases = Integer.parseInt(campoClases.getText().trim());
-            } catch (NumberFormatException ex) {
-                error("Cantidad inválida", "Ingresa un número de clases válido.");
-                return;
-            }
-            if (clases <= 0) {
-                error("Cantidad inválida", "El número de clases debe ser mayor que 0.");
-                return;
-            }
-        }
-        suscripciones.abonar(alumno.getId(), clases);
-        refrescar();
     }
 
-    // ---- Gestion del catalogo (arreglo CatalogoPaquetes) -------------------
-
-    /**
-     * Dialogo de administracion del catalogo: tabla con los paquetes del
-     * arreglo y botones que invocan sus operaciones (insertar, actualizar,
-     * eliminar con desplazamiento, busqueda secuencial por clases, ordenamiento
-     * por precio por clase y fusion con las promociones de temporada).
-     */
-    private void gestionarCatalogo() {
-        CatalogoPaquetes catalogo = suscripciones.catalogo();
-
-        TableView<Paquete> tablaPaq = new TableView<>();
-        tablaPaq.setPrefSize(620, 320);
-        TableColumn<Paquete, Object> cNum = new TableColumn<>("#");
-        cNum.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
-                tablaPaq.getItems().indexOf(c.getValue())));
-        cNum.setPrefWidth(40);
-        TableColumn<Paquete, Object> cNombre = new TableColumn<>("Nombre");
-        cNombre.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().nombre()));
-        cNombre.setPrefWidth(200);
-        TableColumn<Paquete, Object> cClases = new TableColumn<>("Clases");
-        cClases.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().clases()));
-        TableColumn<Paquete, Object> cPrecio = new TableColumn<>("Precio (S/)");
-        cPrecio.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
-                String.format(ES_PE, "%.2f", c.getValue().precio())));
-        cPrecio.setPrefWidth(110);
-        TableColumn<Paquete, Object> cPorClase = new TableColumn<>("S/ por clase");
-        cPorClase.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
-                String.format(ES_PE, "%.2f", CatalogoPaquetes.precioPorClase(c.getValue()))));
-        cPorClase.setPrefWidth(110);
-        tablaPaq.getColumns().add(cNum);
-        tablaPaq.getColumns().add(cNombre);
-        tablaPaq.getColumns().add(cClases);
-        tablaPaq.getColumns().add(cPrecio);
-        tablaPaq.getColumns().add(cPorClase);
-        tablaPaq.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-
-        Label estado = new Label();
-        estado.getStyleClass().add("muted");
-        Runnable recargar = () -> {
-            tablaPaq.setItems(FXCollections.observableArrayList(suscripciones.catalogo().recorrer()));
-            CatalogoPaquetes c = suscripciones.catalogo();
-            estado.setText("Ocupación del arreglo: " + c.tamanio() + " / " + c.capacidad());
-        };
-        recargar.run();
-
-        Button agregar = new Button("Agregar");
-        agregar.getStyleClass().add("btn-primary");
-        agregar.setOnAction(e -> dialogoPaquete("Agregar paquete", null).ifPresent(p -> {
-            if (suscripciones.catalogo().buscarPorNombre(p.nombre()) != -1) {
-                error("Nombre repetido", "Ya existe un paquete llamado \"" + p.nombre() + "\".");
-            } else if (!suscripciones.catalogo().insertar(p)) {
-                error("Catálogo lleno", "El arreglo alcanzó su capacidad máxima ("
-                        + suscripciones.catalogo().capacidad() + " paquetes).");
-            }
-            recargar.run();
-        }));
-
-        Button editar = new Button("Editar");
-        editar.getStyleClass().add("btn-secondary");
-        editar.setOnAction(e -> {
-            int i = tablaPaq.getSelectionModel().getSelectedIndex();
-            if (i < 0) {
-                error("Sin selección", "Selecciona el paquete que deseas editar.");
-                return;
-            }
-            dialogoPaquete("Editar paquete", suscripciones.catalogo().obtener(i)).ifPresent(p -> {
-                int repetido = suscripciones.catalogo().buscarPorNombre(p.nombre());
-                if (repetido != -1 && repetido != i) {
-                    error("Nombre repetido", "Ya existe otro paquete con ese nombre.");
-                } else {
-                    suscripciones.catalogo().actualizar(i, p);
-                }
-                recargar.run();
-            });
-        });
-
-        Button eliminar = new Button("Eliminar");
-        eliminar.getStyleClass().add("btn-secondary");
-        eliminar.setOnAction(e -> {
-            int i = tablaPaq.getSelectionModel().getSelectedIndex();
-            if (i < 0) {
-                error("Sin selección", "Selecciona el paquete que deseas eliminar.");
-                return;
-            }
-            suscripciones.catalogo().eliminar(i);
-            recargar.run();
-        });
-
-        Button ordenar = new Button("Ordenar por S/ por clase");
-        ordenar.getStyleClass().add("btn-secondary");
-        ordenar.setOnAction(e -> {
-            suscripciones.catalogo().ordenarPorPrecioPorClase();
-            recargar.run();
-        });
-
-        Button fusionar = new Button("Importar promociones");
-        fusionar.getStyleClass().add("btn-secondary");
-        fusionar.setOnAction(e -> {
-            int nuevos = suscripciones.importarPromociones();
-            recargar.run();
-            info("Catálogos fusionados", nuevos == 0
-                    ? "Las promociones ya estaban en el catálogo."
-                    : "Se agregaron " + nuevos + " paquete(s) de temporada sin duplicar nombres.");
-        });
-
-        TextField campoBuscar = new TextField();
-        campoBuscar.setPromptText("N.º de clases");
-        campoBuscar.setPrefWidth(110);
-        Button buscar = new Button("Buscar");
-        buscar.getStyleClass().add("btn-secondary");
-        buscar.setOnAction(e -> {
-            int clases;
-            try {
-                clases = Integer.parseInt(campoBuscar.getText().trim());
-            } catch (NumberFormatException ex) {
-                error("Dato inválido", "Ingresa un número de clases.");
-                return;
-            }
-            int i = suscripciones.catalogo().buscarPorClases(clases);
-            if (i == -1) {
-                tablaPaq.getSelectionModel().clearSelection();
-                estado.setText("Búsqueda secuencial: no hay paquete de " + clases + " clases.");
-            } else {
-                tablaPaq.getSelectionModel().select(i);
-                estado.setText("Búsqueda secuencial: encontrado en la posición " + i + ".");
-            }
-        });
-
-        HBox botones = new HBox(8, agregar, editar, eliminar, ordenar, fusionar);
-        HBox busqueda = new HBox(8, new Label("Buscar por clases:"), campoBuscar, buscar);
-        busqueda.setAlignment(Pos.CENTER_LEFT);
-        VBox contenido = new VBox(10, tablaPaq, botones, busqueda, estado);
-        contenido.setPadding(new Insets(14));
-
-        Dialog<ButtonType> dialogo = new Dialog<>();
-        dialogo.setTitle("Gestionar catálogo de paquetes");
-        dialogo.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
-        dialogo.getDialogPane().setContent(contenido);
-        dialogo.showAndWait();
-        construirCatalogo();
+    private void cancelarSuscripcion(Estudiante e) {
+        Alert confirmar = new Alert(Alert.AlertType.CONFIRMATION,
+                "¿Cancelar la suscripción de " + e.getNombre() + " " + e.getApellido()
+                        + "? Se anulará su saldo de clases.",
+                ButtonType.YES, ButtonType.NO);
+        confirmar.setHeaderText(null);
+        confirmar.setTitle("Confirmar cancelación");
+        if (confirmar.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) {
+            return;
+        }
+        switch (suscripciones.cancelar(e.getId())) {
+            case NO_EXISTE -> error("Sin suscripción", "El alumno no tiene una suscripción.");
+            case YA_CANCELADA -> error("Ya cancelada", "La suscripción ya estaba cancelada.");
+            case CANCELADA -> refrescar();
+        }
     }
+
+    // ---- Auxiliares --------------------------------------------------------
 
     /** Dialogo con nombre/clases/precio; devuelve el paquete validado o vacio si se cancela. */
     private Optional<Paquete> dialogoPaquete(String titulo, Paquete actual) {
@@ -465,12 +391,12 @@ public class SuscripcionesVista extends VBox {
             String n = nombre.getText().trim();
             int c = Integer.parseInt(clases.getText().trim());
             double p = Double.parseDouble(precio.getText().trim().replace(',', '.'));
-            if (n.isEmpty() || c <= 0 || p < 0) {
+            if (n.isEmpty() || n.length() > 40 || c <= 0 || p < 0) {
                 throw new NumberFormatException();
             }
             return Optional.of(new Paquete(n, c, p));
         } catch (NumberFormatException ex) {
-            error("Datos inválidos", "Ingresa un nombre, clases > 0 y un precio válido.");
+            error("Datos inválidos", "Ingresa un nombre (máx. 40 caracteres), clases > 0 y un precio válido.");
             return Optional.empty();
         }
     }
@@ -480,23 +406,6 @@ public class SuscripcionesVista extends VBox {
         a.setTitle("Información");
         a.setHeaderText(encabezado);
         a.showAndWait();
-    }
-
-    private void cancelarSuscripcion(Estudiante e) {
-        Alert confirmar = new Alert(Alert.AlertType.CONFIRMATION,
-                "¿Cancelar la suscripción de " + e.getNombre() + " " + e.getApellido()
-                        + "? Se anulará su saldo de clases.",
-                ButtonType.YES, ButtonType.NO);
-        confirmar.setHeaderText(null);
-        confirmar.setTitle("Confirmar cancelación");
-        if (confirmar.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) {
-            return;
-        }
-        switch (suscripciones.cancelar(e.getId())) {
-            case NO_EXISTE -> error("Sin suscripción", "El alumno no tiene una suscripción.");
-            case YA_CANCELADA -> error("Ya cancelada", "La suscripción ya estaba cancelada.");
-            case CANCELADA -> refrescar();
-        }
     }
 
     private void error(String encabezado, String detalle) {

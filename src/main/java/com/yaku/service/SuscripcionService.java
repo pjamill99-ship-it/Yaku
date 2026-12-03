@@ -1,10 +1,8 @@
 package com.yaku.service;
 
 import com.yaku.estructuras.ArbolAVLSuscripciones;
-import com.yaku.estructuras.CatalogoPaquetes;
 import com.yaku.estructuras.ColaPrioridadRenovaciones;
 import com.yaku.model.EstadoSuscripcion;
-import com.yaku.model.Paquete;
 import com.yaku.model.Suscripcion;
 import com.yaku.repository.ISuscripcionRepository;
 
@@ -36,9 +34,6 @@ public class SuscripcionService {
 
     private final ISuscripcionRepository repositorio;
     private final MaquinaEstadosSuscripcion maquina = new MaquinaEstadosSuscripcion();
-
-    /** Catalogo de paquetes (arreglo propio de capacidad fija) que usan todas las vistas. */
-    private CatalogoPaquetes catalogo = CatalogoPaquetes.estandar();
 
     /** Indice en memoria de los saldos, por codigo de alumno (arbol AVL). */
     private final ArbolAVLSuscripciones indiceSaldos = new ArbolAVLSuscripciones();
@@ -160,33 +155,6 @@ public class SuscripcionService {
             }
         }
         return cola;
-    }
-
-    // ---- Catalogo de paquetes (arreglo) -----------------------------------
-
-    /** Catalogo vigente; las vistas lo recorren y lo administran (insertar/actualizar/eliminar). */
-    public CatalogoPaquetes catalogo() {
-        return catalogo;
-    }
-
-    /** Paquetes promocionales de temporada que se pueden importar al catalogo. */
-    public static CatalogoPaquetes promocionesDeTemporada() {
-        CatalogoPaquetes promo = new CatalogoPaquetes(4);
-        promo.insertar(new Paquete("Verano 16", 16, 144.0));   // S/ 9.00 por clase
-        promo.insertar(new Paquete("Verano 30", 30, 225.0));   // S/ 7.50 por clase
-        promo.insertar(new Paquete("Estandar 24", 24, 200.0)); // ya existe: no se duplica
-        return promo;
-    }
-
-    /**
-     * Fusiona el catalogo vigente con las promociones de temporada (sin
-     * duplicar nombres) y lo reemplaza por el resultado.
-     * @return cuantos paquetes nuevos se agregaron.
-     */
-    public int importarPromociones() {
-        int antes = catalogo.tamanio();
-        catalogo = catalogo.fusionar(promocionesDeTemporada());
-        return catalogo.tamanio() - antes;
     }
 
     // ---- Maquina de estados (grafo) ----------------------------------------

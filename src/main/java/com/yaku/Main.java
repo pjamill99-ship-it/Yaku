@@ -3,6 +3,7 @@ package com.yaku;
 import com.yaku.db.ConexionDB;
 import com.yaku.repository.*;
 import com.yaku.service.AsistenciaService;
+import com.yaku.service.CatalogoService;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
 import com.yaku.service.SuscripcionService;
@@ -38,7 +39,7 @@ public class Main {
         GestorDeshacer gestorDeshacer = new GestorDeshacer();
 
         ConsolaView vista = new ConsolaView(estudianteService, suscripcionService,
-                asistenciaService, gestorDeshacer);
+                asistenciaService, gestorDeshacer, new CatalogoService(new PaqueteRepositorySQL()));
         vista.iniciar();
     }
 }

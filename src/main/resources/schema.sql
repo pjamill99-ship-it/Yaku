@@ -35,3 +35,15 @@ CREATE TABLE IF NOT EXISTS carriles (
     CHECK (dia BETWEEN 0 AND 5),
     CHECK (turno BETWEEN 0 AND 3)
 );
+
+-- Catalogo de paquetes de clases. Se carga al iniciar en el arreglo
+-- CatalogoPaquetes (capacidad fija 10) y el orden de las filas (id) es el
+-- orden de las posiciones del arreglo.
+CREATE TABLE IF NOT EXISTS paquetes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nombre VARCHAR(40) NOT NULL UNIQUE,
+    clases INT NOT NULL,
+    precio DECIMAL(10, 2) NOT NULL,
+    CHECK (clases > 0),
+    CHECK (precio >= 0)
+);

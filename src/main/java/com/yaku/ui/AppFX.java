@@ -8,9 +8,11 @@ import com.yaku.repository.IAsistenciaRepository;
 import com.yaku.repository.ICarrilRepository;
 import com.yaku.repository.IEstudianteRepository;
 import com.yaku.repository.ISuscripcionRepository;
+import com.yaku.repository.PaqueteRepositorySQL;
 import com.yaku.repository.SuscripcionRepositorySQL;
 import com.yaku.service.AsistenciaService;
 import com.yaku.service.CarrilService;
+import com.yaku.service.CatalogoService;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
 import com.yaku.service.ProgramaService;
@@ -52,6 +54,7 @@ public class AppFX extends Application {
     private SuscripcionService suscripcionService;
     private AsistenciaService asistenciaService;
     private CarrilService carrilService;
+    private CatalogoService catalogoService;
     private ProgramaService programaService;
     private GestorDeshacer gestorDeshacer;
 
@@ -110,6 +113,7 @@ public class AppFX extends Application {
                 asistenciaRepo, carrilRepo);
         asistenciaService = new AsistenciaService(asistenciaRepo, suscripcionService);
         carrilService = new CarrilService(carrilRepo);
+        catalogoService = new CatalogoService(new PaqueteRepositorySQL());
         programaService = new ProgramaService();
         gestorDeshacer = new GestorDeshacer();
         return true;
@@ -175,7 +179,7 @@ public class AppFX extends Application {
         return switch (pantalla) {
             case "Inicio" -> new InicioVista(estudianteService, suscripcionService, asistenciaService, this::seleccionar);
             case "Estudiantes" -> new EstudiantesVista(estudianteService, suscripcionService, gestorDeshacer);
-            case "Suscripciones" -> new SuscripcionesVista(estudianteService, suscripcionService);
+            case "Suscripciones" -> new SuscripcionesVista(estudianteService, suscripcionService, catalogoService, gestorDeshacer);
             case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService, carrilService);
             case "Historial" -> new HistorialVista(gestorDeshacer);
             default -> placeholder(pantalla);

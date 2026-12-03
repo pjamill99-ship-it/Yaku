@@ -6,10 +6,12 @@ import com.yaku.estructuras.ListaEnlazadaAsistencias;
 import com.yaku.model.AsignacionCarril;
 import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Estudiante;
+import com.yaku.model.Paquete;
 import com.yaku.model.RegistroAsistencia;
 import com.yaku.model.Suscripcion;
 import com.yaku.service.AsistenciaService;
 import com.yaku.service.CarrilService;
+import com.yaku.service.CatalogoService;
 import com.yaku.service.Comando;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
@@ -46,6 +48,7 @@ class RepositoriosH2IntegracionTest {
     @BeforeEach
     void limpiar() throws Exception {
         try (Statement st = ConexionDB.getInstancia().getConexion().createStatement()) {
+            st.execute("DELETE FROM paquetes");
             st.execute("DELETE FROM carriles");
             st.execute("DELETE FROM asistencias");
             st.execute("DELETE FROM suscripciones");
@@ -143,6 +146,34 @@ class RepositoriosH2IntegracionTest {
         assertThrows(IllegalStateException.class, gestor::deshacer);
         assertEquals(1, gestor.cantidad());                  // no se perdio la accion
         assertNotNull(es.buscarPorId(nuevo.getId()));
+    }
+
+    @Test
+    @DisplayName("Catalogo de paquetes persistido (arreglo) || tabla vacia; agregar 'Verano 16'; eliminar pos. 0; llenar hasta 10; deshacer || 3 estandar al iniciar; se recarga igual desde la BD; desplazamiento; CATALOGO_LLENO; copia restaurada")
+    void catalogoPersistido() {
+        IPaqueteRepository paquetes = new PaqueteRepositorySQL();
+        CatalogoService cs = new CatalogoService(paquetes);
+        assertEquals(3, cs.catalogo().tamanio());                    // se siembra el catalogo estandar
+        assertEquals(3, paquetes.listarTodos().size());
+
+        CatalogoService.Cambio alta = cs.agregar(new Paquete("Verano 16", 16, 144.0));
+        assertEquals(CatalogoService.Resultado.HECHO, alta.resultado());
+        assertEquals(CatalogoService.Resultado.NOMBRE_REPETIDO, cs.agregar(new Paquete("verano 16", 8, 1)).resultado());
+        CatalogoService recargado = new CatalogoService(paquetes);  // BD -> arreglo
+        assertEquals(3, recargado.catalogo().buscarPorNombre("Verano 16"));
+
+        cs.eliminar(0);
+        assertEquals("Estandar 24", cs.catalogo().obtener(0).nombre());   // desplazamiento
+        assertEquals(3, cs.catalogo().tamanio());
+        for (int i = 0; i < 7; i++) {
+            cs.agregar(new Paquete("Extra " + i, 10 + i, 100));
+        }
+        assertTrue(cs.catalogo().estaLleno());
+        assertEquals(CatalogoService.Resultado.CATALOGO_LLENO, cs.agregar(new Paquete("Otro", 5, 50)).resultado());
+
+        cs.restaurar(alta.anterior());                                  // deshacer: copia previa al alta
+        assertEquals(3, cs.catalogo().tamanio());
+        assertEquals(-1, new CatalogoService(paquetes).catalogo().buscarPorNombre("Verano 16"));
     }
 
     @Test

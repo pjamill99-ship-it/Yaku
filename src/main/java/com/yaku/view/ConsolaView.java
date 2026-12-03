@@ -9,6 +9,7 @@ import com.yaku.model.RegistroAsistencia;
 import com.yaku.model.Suscripcion;
 import com.yaku.repository.RepositorioException;
 import com.yaku.service.AsistenciaService;
+import com.yaku.service.CatalogoService;
 import com.yaku.service.Comando;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
@@ -23,15 +24,18 @@ public class ConsolaView {
     private final SuscripcionService suscripcionService;
     private final AsistenciaService asistenciaService;
     private final GestorDeshacer gestorDeshacer;
+    private final CatalogoService catalogoService;
 
     public ConsolaView(EstudianteService estudianteService,
                        SuscripcionService suscripcionService,
                        AsistenciaService asistenciaService,
-                       GestorDeshacer gestorDeshacer) {
+                       GestorDeshacer gestorDeshacer,
+                       CatalogoService catalogoService) {
         this.estudianteService = estudianteService;
         this.suscripcionService = suscripcionService;
         this.asistenciaService = asistenciaService;
         this.gestorDeshacer = gestorDeshacer;
+        this.catalogoService = catalogoService;
     }
 
     public void iniciar() {
@@ -246,7 +250,7 @@ public class ConsolaView {
                 System.out.println("No se encontro ningun estudiante con ID: " + id);
                 return;
             }
-            Paquete[] catalogo = suscripcionService.catalogo().recorrer();
+            Paquete[] catalogo = catalogoService.catalogo().recorrer();
             System.out.println("Paquetes disponibles:");
             for (int i = 0; i < catalogo.length; i++) {
                 Paquete p = catalogo[i];
