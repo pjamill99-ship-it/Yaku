@@ -3,16 +3,26 @@ package com.yaku.estructuras;
 import com.yaku.model.Suscripcion;
 
 /**
- * ARBOL AVL (arbol binario de busqueda auto-balanceado) indexado por el id de
- * la suscripcion (clave {@code int}) y con la {@link Suscripcion} como valor.
+ * ARBOL AVL (arbol binario de busqueda auto-balanceado) que funciona como
+ * INDICE DE SALDOS de la recepcion: la clave es el codigo del alumno
+ * ({@code "EST001"}, {@code "EST002"}, ...) y el valor su {@link Suscripcion}.
+ *
+ * <h2>Por que un AVL y no un ABB comun</h2>
+ * Los codigos de alumno son CORRELATIVOS: se generan en orden creciente y la
+ * base de datos los entrega ordenados, de modo que el indice se carga con
+ * claves ascendentes. En un ABB comun cada clave nueva cuelga a la derecha de
+ * la anterior y el arbol degenera en una lista (altura n, busqueda O(n)). El
+ * AVL detecta el desbalance al volver de cada insercion y lo corrige con
+ * rotaciones, asi que la altura queda en O(log n) y la consulta del saldo de
+ * un alumno en recepcion cuesta O(log n) sin importar el orden de llegada de
+ * las claves. Los codigos tienen ancho fijo, por lo que comparar los textos
+ * ({@link String#compareTo}) equivale a comparar los numeros.
  *
  * <h2>Invariante AVL</h2>
  * Para todo nodo, el FACTOR DE EQUILIBRIO
- * {@code FE = altura(izquierdo) − altura(derecho)} vale −1, 0 o +1. Con ello la
- * altura es siempre O(log n) y buscar, insertar y eliminar cuestan O(log n)
- * incluso si las claves llegan ordenadas (en un ABB comun degenerarian en una
- * lista, O(n)). Convencion: altura(vacio) = 0, altura(hoja) = 1; cada nodo
- * guarda su altura para calcular el FE en O(1).
+ * {@code FE = altura(izquierdo) − altura(derecho)} vale −1, 0 o +1.
+ * Convencion: altura(vacio) = 0, altura(hoja) = 1; cada nodo guarda su altura
+ * para calcular el FE en O(1).
  *
  * <h2>Rebalanceo</h2>
  * Tras insertar o eliminar, en el camino de vuelta hacia la raiz se actualiza
@@ -27,24 +37,25 @@ import com.yaku.model.Suscripcion;
  * </pre>
  * Cada rotacion aplicada queda en un registro propio (lista enlazada de
  * textos) que se consulta con {@link #logRotaciones()}, por ejemplo
- * "Rotación simple derecha en nodo 30".
+ * "Rotación simple izquierda en nodo EST001".
  *
- * <p>En Yaku, {@code SuscripcionService} carga este arbol al iniciar, lo
- * sincroniza al crear, abonar, consumir o cancelar y resuelve
- * {@code buscarPorId} con el. La pestana Estructuras incluye una demo
- * interactiva.</p>
+ * <p>En Yaku, {@code SuscripcionService} carga este arbol al iniciar y lo
+ * actualiza al crear, abonar, cancelar o consumir una clase;
+ * {@code obtenerActiva} y {@code obtenerSuscripcion} lo consultan en lugar de
+ * la base de datos (la BD solo persiste). La pantalla Suscripciones lo dibuja
+ * con el FE de cada nodo y su registro de rotaciones.</p>
  */
 public class ArbolAVLSuscripciones {
 
     /** Nodo AVL: clave, valor, altura del subarbol y enlaces a los hijos. */
     private static final class Nodo {
-        int clave;
+        String clave;
         Suscripcion valor;
         int altura = 1;
         Nodo izquierdo;
         Nodo derecho;
 
-        Nodo(int clave, Suscripcion valor) {
+        Nodo(String clave, Suscripcion valor) {
             this.clave = clave;
             this.valor = valor;
         }
@@ -98,7 +109,7 @@ public class ArbolAVLSuscripciones {
      * Factor de equilibrio del nodo con esa clave.
      * @throws IllegalArgumentException si la clave no existe.
      */
-    public int factorEquilibrio(int clave) {
+    public int factorEquilibrio(String clave) {
         Nodo n = buscarNodo(clave);
         if (n == null) {
             throw new IllegalArgumentException("No existe la clave " + clave);
@@ -113,22 +124,26 @@ public class ArbolAVLSuscripciones {
      * si es mayor a la derecha. O(log n) por estar balanceado.
      * @return la suscripcion, o null si no existe.
      */
-    public Suscripcion buscar(int clave) {
+    public Suscripcion buscar(String clave) {
         Nodo n = buscarNodo(clave);
         return n == null ? null : n.valor;
     }
 
     /** @return true si la clave esta en el arbol. */
-    public boolean contiene(int clave) {
+    public boolean contiene(String clave) {
         return buscarNodo(clave) != null;
     }
 
-    private Nodo buscarNodo(int clave) {
+    private Nodo buscarNodo(String clave) {
+        if (clave == null) {
+            return null;
+        }
         Nodo n = raiz;
         while (n != null) {
-            if (clave < n.clave) {
+            int cmp = clave.compareTo(n.clave);
+            if (cmp < 0) {
                 n = n.izquierdo;
-            } else if (clave > n.clave) {
+            } else if (cmp > 0) {
                 n = n.derecho;
             } else {
                 return n;
@@ -147,18 +162,22 @@ public class ArbolAVLSuscripciones {
      * altura y rota si |FE| = 2. Si la clave ya existia solo se actualiza el
      * valor (la forma del arbol no cambia).
      */
-    public void insertar(int clave, Suscripcion valor) {
+    public void insertar(String clave, Suscripcion valor) {
+        if (clave == null) {
+            throw new IllegalArgumentException("La clave no puede ser null");
+        }
         raiz = insertar(raiz, clave, valor);
     }
 
-    private Nodo insertar(Nodo n, int clave, Suscripcion valor) {
+    private Nodo insertar(Nodo n, String clave, Suscripcion valor) {
         if (n == null) {
             tamanio++;
             return new Nodo(clave, valor);
         }
-        if (clave < n.clave) {
+        int cmp = clave.compareTo(n.clave);
+        if (cmp < 0) {
             n.izquierdo = insertar(n.izquierdo, clave, valor);
-        } else if (clave > n.clave) {
+        } else if (cmp > 0) {
             n.derecho = insertar(n.derecho, clave, valor);
         } else {
             n.valor = valor;
@@ -180,7 +199,10 @@ public class ArbolAVLSuscripciones {
      *
      * @return true si la clave existia.
      */
-    public boolean eliminar(int clave) {
+    public boolean eliminar(String clave) {
+        if (clave == null) {
+            return false;
+        }
         boolean[] encontrado = new boolean[1];
         raiz = eliminar(raiz, clave, encontrado);
         if (encontrado[0]) {
@@ -189,13 +211,14 @@ public class ArbolAVLSuscripciones {
         return encontrado[0];
     }
 
-    private Nodo eliminar(Nodo n, int clave, boolean[] encontrado) {
+    private Nodo eliminar(Nodo n, String clave, boolean[] encontrado) {
         if (n == null) {
             return null;
         }
-        if (clave < n.clave) {
+        int cmp = clave.compareTo(n.clave);
+        if (cmp < 0) {
             n.izquierdo = eliminar(n.izquierdo, clave, encontrado);
-        } else if (clave > n.clave) {
+        } else if (cmp > 0) {
             n.derecho = eliminar(n.derecho, clave, encontrado);
         } else {
             encontrado[0] = true;
@@ -351,13 +374,13 @@ public class ArbolAVLSuscripciones {
     // ---- Recorridos --------------------------------------------------------
 
     /** Claves en INORDEN (izq, raiz, der): salen ordenadas ascendentemente. O(n). */
-    public int[] inorden() {
-        int[] r = new int[tamanio];
+    public String[] inorden() {
+        String[] r = new String[tamanio];
         inorden(raiz, r, new int[1]);
         return r;
     }
 
-    private void inorden(Nodo n, int[] r, int[] i) {
+    private void inorden(Nodo n, String[] r, int[] i) {
         if (n == null) {
             return;
         }
@@ -367,13 +390,13 @@ public class ArbolAVLSuscripciones {
     }
 
     /** Claves en PREORDEN (raiz, izq, der). O(n). */
-    public int[] preorden() {
-        int[] r = new int[tamanio];
+    public String[] preorden() {
+        String[] r = new String[tamanio];
         preorden(raiz, r, new int[1]);
         return r;
     }
 
-    private void preorden(Nodo n, int[] r, int[] i) {
+    private void preorden(Nodo n, String[] r, int[] i) {
         if (n == null) {
             return;
         }
@@ -383,13 +406,13 @@ public class ArbolAVLSuscripciones {
     }
 
     /** Claves en POSTORDEN (izq, der, raiz). O(n). */
-    public int[] postorden() {
-        int[] r = new int[tamanio];
+    public String[] postorden() {
+        String[] r = new String[tamanio];
         postorden(raiz, r, new int[1]);
         return r;
     }
 
-    private void postorden(Nodo n, int[] r, int[] i) {
+    private void postorden(Nodo n, String[] r, int[] i) {
         if (n == null) {
             return;
         }
@@ -398,7 +421,7 @@ public class ArbolAVLSuscripciones {
         r[i[0]++] = n.clave;
     }
 
-    /** Valores (suscripciones) en inorden, es decir, ordenados por id. O(n). */
+    /** Valores (suscripciones) en inorden, es decir, ordenados por codigo de alumno. O(n). */
     public Suscripcion[] valoresEnOrden() {
         Suscripcion[] r = new Suscripcion[tamanio];
         valoresEnOrden(raiz, r, new int[1]);
@@ -421,15 +444,19 @@ public class ArbolAVLSuscripciones {
      * correctas y |FE| ≤ 1 en todos los nodos. O(n). Se usa en las pruebas.
      */
     public boolean estaBalanceado() {
-        return verificar(raiz, Long.MIN_VALUE, Long.MAX_VALUE) >= 0;
+        return verificar(raiz, null, null) >= 0;
     }
 
-    /** @return la altura real del subarbol, o −1 si viola alguna propiedad. */
-    private int verificar(Nodo n, long min, long max) {
+    /**
+     * @param min cota inferior exclusiva (null = sin cota).
+     * @param max cota superior exclusiva (null = sin cota).
+     * @return la altura real del subarbol, o −1 si viola alguna propiedad.
+     */
+    private int verificar(Nodo n, String min, String max) {
         if (n == null) {
             return 0;
         }
-        if (n.clave <= min || n.clave >= max) {
+        if ((min != null && n.clave.compareTo(min) <= 0) || (max != null && n.clave.compareTo(max) >= 0)) {
             return -1;
         }
         int hi = verificar(n.izquierdo, min, n.clave);
@@ -458,7 +485,7 @@ public class ArbolAVLSuscripciones {
         ubicar(n.izquierdo, nivel + 1, mio, salida, indice, columna);
         int fe = factorEquilibrio(n);
         String detalle = "FE=" + (fe > 0 ? "+" : "") + fe + (Math.abs(fe) > 1 ? "!" : "");
-        salida[mio] = new PosicionNodo(String.valueOf(n.clave), detalle, columna[0]++, nivel, padre);
+        salida[mio] = new PosicionNodo(n.clave, detalle, columna[0]++, nivel, padre);
         ubicar(n.derecho, nivel + 1, mio, salida, indice, columna);
     }
 }

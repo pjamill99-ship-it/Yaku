@@ -52,8 +52,18 @@ public class SuscripcionRepositorySQL implements ISuscripcionRepository {
 
     @Override
     public List<Suscripcion> listarTodas() {
+        return listarOrdenadas(Orden.CODIGO_ASCENDENTE);
+    }
+
+    @Override
+    public List<Suscripcion> listarOrdenadas(Orden orden) {
+        String ordenSql = switch (orden) {
+            case CODIGO_ASCENDENTE -> "estudiante_id ASC";
+            case CODIGO_DESCENDENTE -> "estudiante_id DESC";
+            case FECHA_INICIO -> "fecha_inicio, estudiante_id";
+        };
         List<Suscripcion> lista = new ArrayList<>();
-        String sql = "SELECT * FROM suscripciones";
+        String sql = "SELECT * FROM suscripciones ORDER BY " + ordenSql;
         try (Statement st = conexion().createStatement();
              ResultSet rs = st.executeQuery(sql)) {
             while (rs.next()) {

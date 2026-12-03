@@ -14,13 +14,17 @@ import java.time.LocalDate;
  * Reglas de negocio de las suscripciones (saldo de clases prepagadas).
  *
  * Cada estudiante tiene un unico saldo. Las clases se abonan por paquetes y se
- * acumulan; no vencen. Esta clase no sabe si los datos van a base de datos o a
- * memoria —depende solo de {@link ISuscripcionRepository}— y nunca imprime.
+ * acumulan; no vencen. Esta clase depende solo de {@link ISuscripcionRepository}
+ * y nunca imprime.
  *
- * Al construirse carga todas las suscripciones en un {@link ArbolAVLSuscripciones}
- * indexado por id (Base de datos → Objetos → AVL). Cada alta, abono, consumo de
- * clase o cancelacion se persiste y ademas se sincroniza en el AVL; las
- * consultas por id y los listados se resuelven con el arbol.
+ * <h2>Indice de saldos (AVL)</h2>
+ * Al construirse carga todas las suscripciones en un
+ * {@link ArbolAVLSuscripciones} cuya clave es el codigo del alumno
+ * (Base de datos → Objetos → AVL). Desde ese momento las consultas
+ * ({@link #obtenerSuscripcion}, {@link #obtenerActiva}, {@link #listarTodas})
+ * se resuelven en el arbol en O(log n) y la base de datos solo se usa para
+ * persistir: cada alta, abono, consumo de clase o cancelacion se guarda en la
+ * BD y se refleja en el AVL.
  */
 public class SuscripcionService {
 
@@ -36,37 +40,68 @@ public class SuscripcionService {
     /** Catalogo de paquetes (arreglo propio de capacidad fija) que usan todas las vistas. */
     private CatalogoPaquetes catalogo = CatalogoPaquetes.estandar();
 
-    /** Indice en memoria de todas las suscripciones, por id (arbol AVL). */
-    private final ArbolAVLSuscripciones indicePorId = new ArbolAVLSuscripciones();
+    /** Indice en memoria de los saldos, por codigo de alumno (arbol AVL). */
+    private final ArbolAVLSuscripciones indiceSaldos = new ArbolAVLSuscripciones();
 
     public SuscripcionService(ISuscripcionRepository repositorio) {
         this.repositorio = repositorio;
-        for (Suscripcion s : repositorio.listarTodas()) {   // transporte desde JDBC
-            indicePorId.insertar(s.getId(), s);
+        // Los codigos son correlativos: se cargan en orden ascendente, el caso
+        // que degeneraria un ABB comun y que el AVL corrige con rotaciones.
+        reconstruirIndice(ISuscripcionRepository.Orden.CODIGO_ASCENDENTE);
+    }
+
+    // ---- Indice de saldos (AVL) --------------------------------------------
+
+    /**
+     * Vacia el AVL y lo vuelve a cargar insertando las suscripciones en el
+     * orden en que las entrega la base de datos (codigo ascendente,
+     * descendente o por fecha de inicio). El registro de rotaciones se
+     * reinicia, de modo que muestra las rotaciones de esta carga.
+     * @return cuantas rotaciones se aplicaron durante la carga.
+     */
+    public int reconstruirIndice(ISuscripcionRepository.Orden orden) {
+        indiceSaldos.limpiar();
+        indiceSaldos.limpiarLog();
+        for (Suscripcion s : repositorio.listarOrdenadas(orden)) {   // transporte JDBC
+            indiceSaldos.insertar(s.getEstudianteId(), s);
         }
+        return indiceSaldos.logRotaciones().length;
+    }
+
+    /** Indice AVL de saldos (solo lectura), para dibujarlo en Suscripciones. */
+    public ArbolAVLSuscripciones indiceSaldos() {
+        return indiceSaldos;
     }
 
     /** Inserta o reemplaza la suscripcion en el AVL tras persistirla. */
     private void sincronizar(Suscripcion s) {
-        indicePorId.insertar(s.getId(), s);
+        indiceSaldos.insertar(s.getEstudianteId(), s);
     }
 
-    /** Busca una suscripcion por su id en el AVL (O(log n)), o null si no existe. */
-    public Suscripcion buscarPorId(int id) {
-        return indicePorId.buscar(id);
+    /** Suscripcion del estudiante en cualquier estado, o null: busqueda en el AVL, O(log n). */
+    public Suscripcion obtenerSuscripcion(String estudianteId) {
+        return indiceSaldos.buscar(estudianteId);
     }
 
-    /** Indice AVL (solo lectura) para dibujarlo en la vista de estructuras. */
-    public ArbolAVLSuscripciones indicePorId() {
-        return indicePorId;
+    /** Suscripcion ACTIVA con clases disponibles (consulta al AVL), o null. */
+    public Suscripcion obtenerActiva(String estudianteId) {
+        Suscripcion s = indiceSaldos.buscar(estudianteId);
+        return (s != null && s.getEstado() == EstadoSuscripcion.ACTIVA && s.getClasesRestantes() > 0) ? s : null;
     }
+
+    /** Todas las suscripciones (cualquier estado) ordenadas por codigo: inorden del AVL. */
+    public Suscripcion[] listarTodas() {
+        return indiceSaldos.valoresEnOrden();
+    }
+
+    // ---- Operaciones -------------------------------------------------------
 
     /**
      * Agrega clases al saldo del estudiante, creando la suscripcion si no existe
      * (o reactivandola si estaba agotada/cancelada). Devuelve la suscripcion actualizada.
      */
     public Suscripcion abonar(String estudianteId, int clases) {
-        Suscripcion s = repositorio.buscarPorEstudiante(estudianteId);
+        Suscripcion s = indiceSaldos.buscar(estudianteId);
         if (s == null) {
             s = new Suscripcion(0, estudianteId, clases, LocalDate.now(), EstadoSuscripcion.ACTIVA);
             repositorio.guardar(s);          // asigna el id generado
@@ -77,6 +112,54 @@ public class SuscripcionService {
         }
         sincronizar(s);
         return s;
+    }
+
+    /**
+     * Consume una clase de la suscripcion y la persiste.
+     * @return true si la suscripcion quedo AGOTADA tras el consumo.
+     */
+    public boolean registrarUsoClase(Suscripcion activa) {
+        int nuevas = activa.getClasesRestantes() - 1;
+        activa.setClasesRestantes(nuevas);
+        boolean agotada = nuevas <= 0;
+        if (agotada) {
+            cambiarEstado(activa, EstadoSuscripcion.AGOTADA);
+        }
+        repositorio.actualizar(activa);
+        sincronizar(activa);
+        return agotada;
+    }
+
+    /** Cancela la suscripcion del estudiante y anula su saldo de clases. */
+    public ResultadoCancelacion cancelar(String estudianteId) {
+        Suscripcion s = indiceSaldos.buscar(estudianteId);
+        if (s == null) {
+            return ResultadoCancelacion.NO_EXISTE;
+        }
+        if (s.getEstado() == EstadoSuscripcion.CANCELADA) {
+            return ResultadoCancelacion.YA_CANCELADA;
+        }
+        cambiarEstado(s, EstadoSuscripcion.CANCELADA);
+        s.setClasesRestantes(0);
+        repositorio.actualizar(s);
+        sincronizar(s);
+        return ResultadoCancelacion.CANCELADA;
+    }
+
+    /**
+     * Suscripciones con saldo bajo que conviene renovar: las no canceladas con
+     * {@code clasesRestantes <= UMBRAL_SALDO_BAJO} (incluye las AGOTADA),
+     * encoladas en una {@link ColaPrioridadRenovaciones}.
+     */
+    public ColaPrioridadRenovaciones listarConSaldoBajo() {
+        ColaPrioridadRenovaciones cola = new ColaPrioridadRenovaciones();
+        for (Suscripcion s : indiceSaldos.valoresEnOrden()) {
+            if (s.getEstado() != EstadoSuscripcion.CANCELADA
+                    && s.getClasesRestantes() <= UMBRAL_SALDO_BAJO) {
+                cola.encolar(s);
+            }
+        }
+        return cola;
     }
 
     // ---- Catalogo de paquetes (arreglo) -----------------------------------
@@ -106,72 +189,7 @@ public class SuscripcionService {
         return catalogo.tamanio() - antes;
     }
 
-    /** Suscripcion del estudiante en cualquier estado, o null si no tiene. */
-    public Suscripcion obtenerSuscripcion(String estudianteId) {
-        return repositorio.buscarPorEstudiante(estudianteId);
-    }
-
-    /** Todas las suscripciones (cualquier estado), ordenadas por id: inorden del AVL. */
-    public Suscripcion[] listarTodas() {
-        return indicePorId.valoresEnOrden();
-    }
-
-    /** Suscripcion ACTIVA con clases disponibles, o null. */
-    public Suscripcion obtenerActiva(String estudianteId) {
-        Suscripcion s = repositorio.buscarPorEstudiante(estudianteId);
-        return (s != null && s.getEstado() == EstadoSuscripcion.ACTIVA && s.getClasesRestantes() > 0) ? s : null;
-    }
-
-    /**
-     * Consume una clase de la suscripcion y la persiste.
-     * @return true si la suscripcion quedo AGOTADA tras el consumo.
-     */
-    public boolean registrarUsoClase(Suscripcion activa) {
-        int nuevas = activa.getClasesRestantes() - 1;
-        activa.setClasesRestantes(nuevas);
-        boolean agotada = nuevas <= 0;
-        if (agotada) {
-            cambiarEstado(activa, EstadoSuscripcion.AGOTADA);
-        }
-        repositorio.actualizar(activa);
-        sincronizar(activa);
-        return agotada;
-    }
-
-    /**
-     * Suscripciones con saldo bajo que conviene renovar: las no canceladas con
-     * {@code clasesRestantes <= UMBRAL_SALDO_BAJO} (incluye las AGOTADA).
-     *
-     * Se filtran con un recorrido simple y se encolan en una
-     * {@link ColaPrioridadRenovaciones} (min-heap por clases restantes), de modo
-     * que al desencolar salen de la mas urgente (menos clases) a la menos urgente.
-     */
-    public ColaPrioridadRenovaciones listarConSaldoBajo() {
-        ColaPrioridadRenovaciones cola = new ColaPrioridadRenovaciones();
-        for (Suscripcion s : indicePorId.valoresEnOrden()) {
-            if (s.getEstado() != EstadoSuscripcion.CANCELADA
-                    && s.getClasesRestantes() <= UMBRAL_SALDO_BAJO) {
-                cola.encolar(s);
-            }
-        }
-        return cola;
-    }
-
-    /** Cancela la suscripcion del estudiante y anula su saldo de clases. */
-    public ResultadoCancelacion cancelar(String estudianteId) {
-        Suscripcion s = repositorio.buscarPorEstudiante(estudianteId);
-        if (s == null) {
-            return ResultadoCancelacion.NO_EXISTE;
-        }
-        if (s.getEstado() == EstadoSuscripcion.CANCELADA) {
-            return ResultadoCancelacion.YA_CANCELADA;
-        }
-        cambiarEstado(s, EstadoSuscripcion.CANCELADA);
-        s.setClasesRestantes(0);
-        repositorio.actualizar(s);
-        sincronizar(s);
-        return ResultadoCancelacion.CANCELADA;
-    }
+    // ---- Maquina de estados (grafo) ----------------------------------------
 
     /** Estados a los que puede pasar la suscripcion desde su estado actual. */
     public EstadoSuscripcion[] siguientesEstados(EstadoSuscripcion estado) {
@@ -183,8 +201,8 @@ public class SuscripcionService {
      * la pantalla Suscripciones lo usa para habilitar el boton "Cancelar".
      */
     public boolean puedeCancelarse(Suscripcion s) {
-        return s != null && maquina.puedeTransicionar(s.getEstado(), EstadoSuscripcion.CANCELADA)
-                && s.getEstado() != EstadoSuscripcion.CANCELADA;
+        return s != null && s.getEstado() != EstadoSuscripcion.CANCELADA
+                && maquina.puedeTransicionar(s.getEstado(), EstadoSuscripcion.CANCELADA);
     }
 
     /**

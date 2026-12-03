@@ -19,8 +19,21 @@ public interface ISuscripcionRepository {
     /** Devuelve la suscripcion del estudiante, o null si no tiene. */
     Suscripcion buscarPorEstudiante(String estudianteId);
 
-    /** Devuelve todas las suscripciones registradas. */
+    /** Orden en que la base de datos entrega las suscripciones (lo resuelve el ORDER BY). */
+    enum Orden {
+        /** Por codigo de alumno ascendente (EST001, EST002, ...). */
+        CODIGO_ASCENDENTE,
+        /** Por codigo de alumno descendente. */
+        CODIGO_DESCENDENTE,
+        /** Por fecha de inicio de la suscripcion (empates: por codigo). */
+        FECHA_INICIO
+    }
+
+    /** Devuelve todas las suscripciones, por codigo de alumno ascendente. */
     List<Suscripcion> listarTodas();
+
+    /** Devuelve todas las suscripciones en el orden pedido (transporte hacia el AVL). */
+    List<Suscripcion> listarOrdenadas(Orden orden);
 
     /** Persiste los cambios de saldo/estado de una suscripcion existente. */
     void actualizar(Suscripcion suscripcion);

@@ -544,3 +544,25 @@
     -fx-text-fill: -color-muted;
 }
 .arbol-detalle-alerta { -fx-text-fill: #c0634f; -fx-font-weight: 700; }
+
+/* ---- Seccion plegable (TitledPane) con el indice AVL de saldos ---- */
+.seccion-plegable > .title {
+    -fx-background-color: white;
+    -fx-background-radius: 10;
+    -fx-border-color: #e1e8ea;
+    -fx-border-radius: 10;
+    -fx-padding: 12 16 12 16;
+    -fx-font-size: 14px;
+    -fx-font-weight: 600;
+    -fx-text-fill: #16343c;
+}
+.seccion-plegable > .content {
+    -fx-background-color: white;
+    -fx-border-color: #e1e8ea;
+    -fx-border-width: 0 1 1 1;
+    -fx-padding: 16;
+}
+.arbol-scroll, .arbol-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}

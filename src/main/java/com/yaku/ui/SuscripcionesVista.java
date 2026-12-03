@@ -54,6 +54,9 @@ public class SuscripcionesVista extends VBox {
     /** Contenedor de las tarjetas del catalogo (se reconstruye al gestionar el catalogo). */
     private final HBox filaCatalogo = new HBox(14);
 
+    /** Seccion plegable con el indice AVL de saldos. */
+    private final IndiceSaldosPanel panelIndice;
+
     private final TablaGrid tabla = new TablaGrid(new TablaGrid.Columna[]{
             new TablaGrid.Columna("ALUMNO", 0, false),
             new TablaGrid.Columna("ESTADO", 140, false),
@@ -65,14 +68,16 @@ public class SuscripcionesVista extends VBox {
     public SuscripcionesVista(EstudianteService estudiantes, SuscripcionService suscripciones) {
         this.estudiantes = estudiantes;
         this.suscripciones = suscripciones;
+        this.panelIndice = new IndiceSaldosPanel(suscripciones, estudiantes);
 
         setSpacing(0);
         HBox encabezado = construirEncabezado();
         construirCatalogo();
-        getChildren().addAll(encabezado, filaCatalogo, tabla);
+        getChildren().addAll(encabezado, filaCatalogo, tabla, panelIndice);
+        VBox.setMargin(panelIndice, new Insets(18, 0, 0, 0));
+        tabla.setMinHeight(320);
         VBox.setMargin(encabezado, new Insets(0, 0, 20, 0));
         VBox.setMargin(filaCatalogo, new Insets(0, 0, 18, 0));
-        VBox.setVgrow(tabla, Priority.ALWAYS);
 
         refrescar();
     }
@@ -89,15 +94,6 @@ public class SuscripcionesVista extends VBox {
         Region esp = new Region();
         HBox.setHgrow(esp, Priority.ALWAYS);
 
-        // Busqueda por N.º de suscripcion: se resuelve en el arbol AVL del servicio.
-        TextField campoId = new TextField();
-        campoId.setPromptText("N.º suscripción");
-        campoId.setPrefWidth(130);
-        Button buscarId = new Button("Buscar");
-        buscarId.getStyleClass().add("btn-secondary");
-        buscarId.setOnAction(e -> buscarPorId(campoId.getText()));
-        campoId.setOnAction(e -> buscarPorId(campoId.getText()));
-
         Button gestionar = new Button("Gestionar catálogo");
         gestionar.getStyleClass().add("btn-secondary");
         gestionar.setOnAction(e -> gestionarCatalogo());
@@ -106,7 +102,7 @@ public class SuscripcionesVista extends VBox {
         abonar.getStyleClass().add("btn-primary");
         abonar.setOnAction(e -> abonarClases(null));
 
-        HBox fila = new HBox(10, textos, esp, campoId, buscarId, gestionar, abonar);
+        HBox fila = new HBox(10, textos, esp, gestionar, abonar);
         fila.setAlignment(Pos.BOTTOM_LEFT);
         return fila;
     }
@@ -187,6 +183,7 @@ public class SuscripcionesVista extends VBox {
             }
         }
         tabla.mostrar(celdas);
+        panelIndice.refrescar();
     }
 
     private Node[] construirFila(Estudiante e, Suscripcion s) {
@@ -299,31 +296,6 @@ public class SuscripcionesVista extends VBox {
         }
         suscripciones.abonar(alumno.getId(), clases);
         refrescar();
-    }
-
-    /** Muestra la suscripcion con ese id, buscandola en el AVL (O(log n)). */
-    private void buscarPorId(String texto) {
-        int id;
-        try {
-            id = Integer.parseInt(texto.trim());
-        } catch (NumberFormatException ex) {
-            error("Dato inválido", "Ingresa el número (id) de la suscripción.");
-            return;
-        }
-        Suscripcion s = suscripciones.buscarPorId(id);
-        if (s == null) {
-            info("Búsqueda en el árbol AVL", "No existe la suscripción N.º " + id + ".");
-            return;
-        }
-        Estudiante e = estudiantes.buscarPorId(s.getEstudianteId());
-        String alumno = e == null ? s.getEstudianteId()
-                : e.getNombre() + " " + e.getApellido() + " (" + e.getId() + ")";
-        info("Suscripción N.º " + id,
-                "Alumno: " + alumno
-                        + "\nEstado: " + s.getEstado()
-                        + "\nClases restantes: " + s.getClasesRestantes()
-                        + "\nInicio: " + s.getFechaInicio().format(FMT_FECHA)
-                        + "\n\n(Encontrada en el índice AVL por id.)");
     }
 
     // ---- Gestion del catalogo (arreglo CatalogoPaquetes) -------------------

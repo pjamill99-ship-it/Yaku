@@ -146,13 +146,39 @@ class RepositoriosH2IntegracionTest {
     }
 
     @Test
+    @DisplayName("Indice de saldos AVL por codigo || 5 alumnos con saldo cargados en orden ascendente, descendente y por fecha || consultas sin ir a la BD; 2 rotaciones en asc y en desc; |FE|<=1 en todos los ordenes")
+    void indiceDeSaldosAvl() {
+        for (int i = 3; i <= 5; i++) {
+            estudiantes.guardar(new Estudiante(String.format("EST%03d", i), "N" + i, "A" + i, "9"));
+        }
+        for (int i = 1; i <= 5; i++) {
+            suscripciones.guardar(new Suscripcion(0, String.format("EST%03d", i), i,
+                    LocalDate.of(2026, 1, 6 - i), EstadoSuscripcion.ACTIVA));
+        }
+        SuscripcionService ss = new SuscripcionService(suscripciones);
+        assertEquals(5, ss.indiceSaldos().tamanio());
+        assertEquals(3, ss.indiceSaldos().altura());
+        assertTrue(ss.indiceSaldos().estaBalanceado());
+        assertEquals(2, ss.indiceSaldos().logRotaciones().length);           // carga inicial ascendente
+        assertEquals(4, ss.obtenerActiva("EST004").getClasesRestantes());
+        assertNull(ss.obtenerSuscripcion("EST099"));
+
+        assertEquals(2, ss.reconstruirIndice(ISuscripcionRepository.Orden.CODIGO_DESCENDENTE));
+        assertTrue(ss.indiceSaldos().logRotaciones()[0].startsWith("Rotación simple derecha"));
+        ss.reconstruirIndice(ISuscripcionRepository.Orden.FECHA_INICIO);   // fechas en orden inverso al codigo
+        assertTrue(ss.indiceSaldos().estaBalanceado());
+        assertArrayEquals(new String[]{"EST001", "EST002", "EST003", "EST004", "EST005"},
+                ss.indiceSaldos().inorden());
+    }
+
+    @Test
     @DisplayName("Servicios con estructuras (AVL, colas, listas, matriz) || abonar, cancelar, llegada + atencion en recepcion, reservar carril || AVL sincronizado, clase descontada, lista del dia e historial con 1 registro, matriz recargada")
     void serviciosConEstructuras() {
         SuscripcionService ss = new SuscripcionService(suscripciones);
         AsistenciaService as = new AsistenciaService(asistencias, ss);
 
         Suscripcion s = ss.abonar("EST001", 3);
-        assertSame(EstadoSuscripcion.ACTIVA, ss.buscarPorId(s.getId()).getEstado());   // AVL
+        assertSame(EstadoSuscripcion.ACTIVA, ss.obtenerSuscripcion("EST001").getEstado());   // AVL
         ss.abonar("EST002", 1);
         assertEquals(1, ss.listarConSaldoBajo().frente().getClasesRestantes());
 
@@ -160,7 +186,7 @@ class RepositoriosH2IntegracionTest {
         assertEquals(AsistenciaService.ResultadoLlegada.YA_EN_COLA, as.llegaAlumno("EST001"));
         AsistenciaService.Atencion at = as.atenderSiguiente();
         assertEquals(AsistenciaService.Resultado.REGISTRADA, at.registro().resultado());
-        assertEquals(2, ss.buscarPorId(s.getId()).getClasesRestantes());
+        assertEquals(2, ss.obtenerSuscripcion("EST001").getClasesRestantes());
         assertNull(as.atenderSiguiente());
 
         ListaEnlazadaAsistencias delDia = as.listarDelDia();
@@ -171,6 +197,7 @@ class RepositoriosH2IntegracionTest {
         ss.cancelar("EST002");
         assertSame(EstadoSuscripcion.CANCELADA, ss.obtenerSuscripcion("EST002").getEstado());
         assertEquals(EstadoSuscripcion.CANCELADA, ss.listarTodas()[1].getEstado());
+        assertSame(ss.obtenerSuscripcion("EST001"), ss.listarTodas()[0]);   // inorden por codigo
 
         CarrilService cs = new CarrilService(carriles);
         assertEquals(CarrilService.ResultadoAsignacion.ASIGNADO, cs.asignar(4, 1, "EST001"));
