@@ -1,0 +1,295 @@
+@startuml diagrama_clases
+' Diagrama de clases de Yaku: BD -> Objetos -> Estructuras -> Algoritmos -> GUI
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+left to right direction
+
+package "com.yaku.model" {
+  class Estudiante {
+    -id: String
+    -nombre: String
+    -apellido: String
+    -telefono: String
+  }
+  class Suscripcion {
+    -id: int
+    -estudianteId: String
+    -clasesRestantes: int
+    -fechaInicio: LocalDate
+    -estado: EstadoSuscripcion
+  }
+  class RegistroAsistencia {
+    -id: int
+    -estudianteId: String
+    -fecha: LocalDate
+    -hora: LocalTime
+  }
+  class Paquete <<record>> {
+    nombre: String
+    clases: int
+    precio: double
+  }
+  class AsignacionCarril <<record>> {
+    dia: int
+    turno: int
+    estudianteId: String
+  }
+  enum EstadoSuscripcion {
+    ACTIVA
+    AGOTADA
+    CANCELADA
+  }
+}
+
+package "com.yaku.estructuras" {
+  class CatalogoPaquetes {
+    -datos: Paquete[10]
+    -cantidad: int
+    +insertar(p): boolean
+    +actualizar(i, p): Paquete
+    +eliminar(i): Paquete
+    +recorrer(): Paquete[]
+    +buscarPorClases(n): int
+    +buscarPorNombre(s): int
+    +copiar(): CatalogoPaquetes
+    +compararPorPrecioPorClase(i, j): int
+    +ordenarPorPrecioPorClase()
+    +fusionar(otro): CatalogoPaquetes
+  }
+  class MatrizCarriles {
+    -celdas: String[6][4]
+    +asignar(dia, turno, id): boolean
+    +liberar(dia, turno): String
+    +consultar(dia, turno): String
+    +turnosLibresDelDia(dia): int[]
+    +ocupacionPorDia(): int[]
+    +ocupacionPorTurno(): int[]
+  }
+  interface TAD_GestionAsistencia {
+    +insertar(r)
+    +eliminarPorId(id): boolean
+    +buscarPorEstudiante(id): RegistroAsistencia[]
+    +ordenarPorId()
+    +estaVacia(): boolean
+    +obtenerTamanio(): int
+    +recorrer(): RegistroAsistencia[]
+  }
+  class ListaEnlazadaAsistencias {
+    -cabeza: Nodo
+    -cola: Nodo
+    +ordenarPorHora()
+    +buscarPorId(id): RegistroAsistencia
+  }
+  class "ListaEnlazadaAsistencias.Nodo" as NodoLE {
+    dato: RegistroAsistencia
+    siguiente: Nodo
+  }
+  class ListaDobleHistorial {
+    -cabeza: Nodo
+    -cola: Nodo
+    -cursor: Nodo
+    +insertarAlFinal(r)
+    +actual(): RegistroAsistencia
+    +avanzar(): boolean
+    +retroceder(): boolean
+    +irAlInicio()
+    +irAlFinal()
+    +recorrerAdelante(): RegistroAsistencia[]
+    +recorrerAtras(): RegistroAsistencia[]
+  }
+  class "Pila<T>" as Pila {
+    -cima: Nodo
+    +apilar()
+    +desapilar()
+    +cima()
+    +aLista(fabrica): T[]
+  }
+  class "PilaAcciones<T>" as PilaAcciones {
+    +push(T)
+    +pop(): T
+    +peek(): T
+    +estaVacia()
+    +tamanio()
+    +visualizar(): String
+  }
+  class "ColaRecepcion<T>" as ColaRecepcion {
+    -frente: Nodo
+    -fin: Nodo
+    +enqueue(T)
+    +dequeue(): T
+    +frente(): T
+    +estaVacia()
+    +tamanio()
+    +recorrer(fabrica): T[]
+  }
+  class ColaPrioridadRenovaciones {
+    -heap: Suscripcion[]
+    +encolar(s)
+    +desencolar(): Suscripcion
+    +frente()
+    +recorrerPorPrioridad(): Suscripcion[]
+  }
+  class ArbolProgramas {
+    -raiz: NodoPrograma
+    +insertar(padre, hijo, lado)
+    +buscar(nombre)
+    +eliminar(nombre)
+    +altura()
+    +preorden()
+    +inorden()
+    +postorden()
+    +dibujar(): PosicionNodo[]
+  }
+  class NodoPrograma {
+    -nombre: String
+    izquierdo: NodoPrograma
+    derecho: NodoPrograma
+  }
+  class "ArbolBinarioBusqueda<T>" as ABB {
+    -raiz: Nodo
+    +insertar(T)
+    +eliminar(clave)
+    +buscar(clave)
+    +buscarPorPrefijo(p): T[]
+    +enOrden(): T[]
+    +preorden(): T[]
+    +postorden(): T[]
+    +altura()
+    +dibujar(f)
+  }
+  class ArbolAVLSuscripciones {
+    -raiz: Nodo
+    +insertar(id, s)
+    +eliminar(id)
+    +buscar(id)
+    +altura()
+    +factorEquilibrio(id)
+    -rotarDerecha()
+    -rotarIzquierda()
+    -rotarIzquierdaDerecha()
+    -rotarDerechaIzquierda()
+    +inorden()
+    +preorden()
+    +postorden()
+    +logRotaciones(): String[]
+  }
+  class "GrafoDirigido<T>" as Grafo {
+    -primerVertice: NodoVertice
+    +agregarVertice()
+    +agregarArista()
+    +existeArista()
+    +adyacentes(): T[]
+    +alcanzablesDesde(): T[]
+  }
+  class PosicionNodo {
+    etiqueta
+    detalle
+    columna
+    nivel
+    padre
+  }
+}
+
+package "com.yaku.repository" {
+  interface IEstudianteRepository
+  interface ISuscripcionRepository
+  interface IAsistenciaRepository {
+    +listarPorFecha()
+    +listarPorEstudiante()
+    +contarPorEstudiante()
+  }
+  interface ICarrilRepository {
+    +guardar()
+    +eliminar()
+    +listarTodas()
+    +contarPorEstudiante()
+  }
+  class EstudianteRepositorySQL
+  class SuscripcionRepositorySQL
+  class AsistenciaRepositorySQL
+  class CarrilRepositorySQL
+}
+
+package "com.yaku.service" {
+  class EstudianteService
+  class SuscripcionService
+  class AsistenciaService
+  class CarrilService
+  class ProgramaService
+  class GestorDeshacer
+  class Comando
+  class MaquinaEstadosSuscripcion
+}
+
+package "com.yaku.ui" {
+  class AppFX
+  class InicioVista
+  class EstudiantesVista
+  class SuscripcionesVista
+  class AsistenciasVista
+  class RecepcionPanel
+  class HistorialAlumnoPanel
+  class CarrilesPanel
+  class HistorialVista
+  class EstructurasVista
+  class DibujoArbol
+  class TablaGrid
+}
+
+' --- Estructuras
+TAD_GestionAsistencia <|.. ListaEnlazadaAsistencias
+ListaEnlazadaAsistencias *-- NodoLE
+Pila <|-- PilaAcciones
+ArbolProgramas *-- NodoPrograma
+CatalogoPaquetes o-- Paquete
+ListaEnlazadaAsistencias o-- RegistroAsistencia
+ListaDobleHistorial o-- RegistroAsistencia
+ColaPrioridadRenovaciones o-- Suscripcion
+ArbolAVLSuscripciones o-- Suscripcion
+Grafo ..> ColaRecepcion : BFS
+ArbolProgramas ..> PosicionNodo
+ABB ..> PosicionNodo
+ArbolAVLSuscripciones ..> PosicionNodo
+
+' --- Repositorios
+IEstudianteRepository <|.. EstudianteRepositorySQL
+ISuscripcionRepository <|.. SuscripcionRepositorySQL
+IAsistenciaRepository <|.. AsistenciaRepositorySQL
+ICarrilRepository <|.. CarrilRepositorySQL
+
+' --- Servicios: cargan BD -> estructuras
+EstudianteService --> IEstudianteRepository
+EstudianteService --> ABB : indice por nombre
+EstudianteService --> SuscripcionService
+EstudianteService --> IAsistenciaRepository
+EstudianteService --> ICarrilRepository
+SuscripcionService --> ISuscripcionRepository
+SuscripcionService --> ArbolAVLSuscripciones : indice por id
+SuscripcionService --> CatalogoPaquetes
+SuscripcionService ..> ColaPrioridadRenovaciones : listarConSaldoBajo()
+SuscripcionService --> MaquinaEstadosSuscripcion
+MaquinaEstadosSuscripcion --> Grafo
+AsistenciaService --> IAsistenciaRepository
+AsistenciaService --> SuscripcionService
+AsistenciaService --> ColaRecepcion : fila de recepcion
+AsistenciaService ..> ListaEnlazadaAsistencias : listarDelDia()
+AsistenciaService ..> ListaDobleHistorial : historialDe()
+CarrilService --> ICarrilRepository
+CarrilService --> MatrizCarriles
+ProgramaService --> ArbolProgramas
+GestorDeshacer --> PilaAcciones
+PilaAcciones o-- Comando
+
+' --- GUI
+AppFX --> EstudianteService
+AppFX --> SuscripcionService
+AppFX --> AsistenciaService
+AppFX --> CarrilService
+AppFX --> ProgramaService
+AppFX --> GestorDeshacer
+AsistenciasVista *-- RecepcionPanel
+AsistenciasVista *-- HistorialAlumnoPanel
+AsistenciasVista *-- CarrilesPanel
+EstructurasVista ..> DibujoArbol
+SuscripcionesVista ..> TablaGrid
+@enduml

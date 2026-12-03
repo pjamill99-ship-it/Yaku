@@ -1,0 +1,42 @@
+@startuml modelo_bd
+' Modelo entidad-relacion de la base H2 de Yaku (src/main/resources/schema.sql)
+hide circle
+skinparam linetype ortho
+skinparam classAttributeIconSize 0
+
+entity "estudiantes" as estudiantes {
+  * id : VARCHAR(10) <<PK>>
+  --
+  * nombre : VARCHAR(100)
+  * apellido : VARCHAR(100)
+  telefono : VARCHAR(15)
+}
+
+entity "suscripciones" as suscripciones {
+  * id : INT <<PK, AUTO_INCREMENT>>
+  --
+  * estudiante_id : VARCHAR(10) <<FK, UNIQUE>>
+  * clases_restantes : INT
+  * fecha_inicio : DATE
+  * estado : VARCHAR(10) [ACTIVA, AGOTADA, CANCELADA]
+}
+
+entity "asistencias" as asistencias {
+  * id : INT <<PK, AUTO_INCREMENT>>
+  --
+  * estudiante_id : VARCHAR(10) <<FK>>
+  * fecha : DATE
+  * hora : TIME
+}
+
+entity "carriles" as carriles {
+  * dia : INT <<PK>> [0 = lunes .. 5 = sabado]
+  * turno : INT <<PK>> [0 .. 3]
+  --
+  * estudiante_id : VARCHAR(10) <<FK>>
+}
+
+estudiantes ||--o| suscripciones : "tiene (0..1)"
+estudiantes ||--o{ asistencias : "registra"
+estudiantes ||--o{ carriles : "reserva"
+@enduml

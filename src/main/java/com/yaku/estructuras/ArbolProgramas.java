@@ -138,7 +138,7 @@ public class ArbolProgramas {
     // ---- Eliminacion -------------------------------------------------------
 
     /**
-     * Elimina el nodo y TODO su subarbol (en un arbol de programas, quitar un
+     * Elimina el nodo y todo su subarbol (en un arbol de programas, quitar un
      * programa quita tambien sus niveles). Se busca el nodo junto con su padre
      * y se corta el enlace del padre hacia el; si es la raiz, el arbol queda
      * vacio. O(n).
