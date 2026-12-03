@@ -12,6 +12,7 @@ import com.yaku.service.AsistenciaService;
 import com.yaku.service.CarrilService;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
+import com.yaku.service.ProgramaService;
 import com.yaku.service.SuscripcionService;
 
 import javafx.application.Application;
@@ -32,9 +33,7 @@ import javafx.stage.Stage;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.LinkedHashMap;
 import java.util.Locale;
-import java.util.Map;
 
 /**
  * Punto de entrada de la interfaz grafica (JavaFX).
@@ -52,11 +51,15 @@ public class AppFX extends Application {
     private SuscripcionService suscripcionService;
     private AsistenciaService asistenciaService;
     private CarrilService carrilService;
+    private ProgramaService programaService;
     private GestorDeshacer gestorDeshacer;
 
     private final BorderPane raiz = new BorderPane();
     private final ScrollPane areaContenido = new ScrollPane();
-    private final Map<String, Button> botonesNav = new LinkedHashMap<>();
+    /** Pestanas de la barra superior y sus botones (arreglos paralelos). */
+    private static final String[] PANTALLAS =
+            {"Inicio", "Estudiantes", "Suscripciones", "Asistencias", "Historial", "Estructuras"};
+    private final Button[] botonesNav = new Button[PANTALLAS.length];
 
     @Override
     public void start(Stage stage) {
@@ -104,6 +107,7 @@ public class AppFX extends Application {
         estudianteService = new EstudianteService(estudianteRepo, suscripcionService);
         asistenciaService = new AsistenciaService(asistenciaRepo, suscripcionService);
         carrilService = new CarrilService(new CarrilRepositorySQL());
+        programaService = new ProgramaService();
         gestorDeshacer = new GestorDeshacer();
         return true;
     }
@@ -120,12 +124,12 @@ public class AppFX extends Application {
 
         HBox nav = new HBox(3);
         nav.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
-        for (String pantalla : new String[]{
-                "Inicio", "Estudiantes", "Suscripciones", "Asistencias", "Historial"}) {
+        for (int i = 0; i < PANTALLAS.length; i++) {
+            String pantalla = PANTALLAS[i];
             Button b = new Button(pantalla);
             b.getStyleClass().add("nav-button");
             b.setOnAction(e -> seleccionar(pantalla));
-            botonesNav.put(pantalla, b);
+            botonesNav[i] = b;
             nav.getChildren().add(b);
         }
 
@@ -154,12 +158,12 @@ public class AppFX extends Application {
 
     /** Activa una pestana: resalta su boton y muestra su contenido. */
     private void seleccionar(String pantalla) {
-        botonesNav.forEach((nombre, boton) -> {
-            boton.getStyleClass().remove("nav-button-active");
-            if (nombre.equals(pantalla)) {
-                boton.getStyleClass().add("nav-button-active");
+        for (int i = 0; i < PANTALLAS.length; i++) {
+            botonesNav[i].getStyleClass().remove("nav-button-active");
+            if (PANTALLAS[i].equals(pantalla)) {
+                botonesNav[i].getStyleClass().add("nav-button-active");
             }
-        });
+        }
         areaContenido.setContent(envolver(contenidoDe(pantalla)));
     }
 
@@ -171,6 +175,7 @@ public class AppFX extends Application {
             case "Suscripciones" -> new SuscripcionesVista(estudianteService, suscripcionService);
             case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService, carrilService);
             case "Historial" -> new HistorialVista(gestorDeshacer);
+            case "Estructuras" -> new EstructurasVista(programaService, suscripcionService);
             default -> placeholder(pantalla);
         };
     }

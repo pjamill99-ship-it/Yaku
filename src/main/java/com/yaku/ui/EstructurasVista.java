@@ -1,0 +1,253 @@
+package com.yaku.ui;
+
+import com.yaku.estructuras.ArbolProgramas;
+import com.yaku.model.EstadoSuscripcion;
+import com.yaku.service.MaquinaEstadosSuscripcion;
+import com.yaku.service.ProgramaService;
+import com.yaku.service.SuscripcionService;
+
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+/**
+ * Pestana "Estructuras": muestra graficamente las estructuras no lineales de
+ * Yaku y permite ejecutar sus operaciones y recorridos.
+ *
+ * <ul>
+ *   <li>Arbol binario de programas y niveles ({@link ArbolProgramas}).</li>
+ *   <li>Grafo dirigido de estados de suscripcion (adyacencia y BFS).</li>
+ * </ul>
+ */
+public class EstructurasVista extends VBox {
+
+    private final ProgramaService programas;
+    private final SuscripcionService suscripciones;
+
+    // --- Arbol de programas
+    private final StackPane lienzoProgramas = new StackPane();
+    private final Label datosProgramas = new Label();
+    private final Label salidaProgramas = new Label();
+    private String resaltadoPrograma;
+
+    public EstructurasVista(ProgramaService programas, SuscripcionService suscripciones) {
+        this.programas = programas;
+        this.suscripciones = suscripciones;
+
+        setSpacing(18);
+        Label titulo = new Label("Estructuras");
+        titulo.getStyleClass().add("h1");
+        Label sub = new Label("Árboles y grafo implementados con nodos propios · recorridos y operaciones");
+        sub.getStyleClass().add("subtitle");
+        VBox encabezado = new VBox(5, titulo, sub);
+        VBox.setMargin(encabezado, new Insets(0, 0, 2, 0));
+
+        getChildren().addAll(encabezado, seccionProgramas(), seccionGrafo());
+    }
+
+    // ---- Utilidades de maquetacion compartidas por las secciones -----------
+
+    /** Cabecera de seccion: titulo, etiqueta con la estructura y un texto a la derecha. */
+    static HBox cabecera(String titulo, String estructura, Label derecha) {
+        Label t = new Label(titulo);
+        t.getStyleClass().add("card-title");
+        Label tag = new Label(estructura);
+        tag.getStyleClass().add("estructura-tag");
+        Region esp = new Region();
+        HBox.setHgrow(esp, Priority.ALWAYS);
+        HBox h = derecha == null ? new HBox(10, t, tag) : new HBox(10, t, tag, esp, derecha);
+        if (derecha != null) {
+            derecha.getStyleClass().add("muted");
+        }
+        h.setAlignment(Pos.CENTER_LEFT);
+        return h;
+    }
+
+    /** Envuelve un dibujo en un ScrollPane horizontal para arboles anchos. */
+    static ScrollPane desplazable(Node contenido) {
+        ScrollPane sp = new ScrollPane(contenido);
+        sp.setFitToHeight(true);
+        sp.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        sp.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+        return sp;
+    }
+
+    static Label salida() {
+        Label l = new Label("Elige un recorrido para ver el orden de visita.");
+        l.getStyleClass().add("salida-recorrido");
+        l.setMaxWidth(Double.MAX_VALUE);
+        return l;
+    }
+
+    static Button boton(String texto, boolean primario) {
+        Button b = new Button(texto);
+        b.getStyleClass().add(primario ? "btn-primary" : "btn-secondary");
+        return b;
+    }
+
+    /** "A → B → C" (o "(vacío)") a partir de un arreglo de etiquetas. */
+    static String unir(String[] elementos) {
+        if (elementos.length == 0) {
+            return "(vacío)";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < elementos.length; i++) {
+            sb.append(i == 0 ? "" : "  →  ").append(elementos[i]);
+        }
+        return sb.toString();
+    }
+
+    static void alerta(Alert.AlertType tipo, String encabezado, String detalle) {
+        Alert a = new Alert(tipo, detalle, ButtonType.OK);
+        a.setHeaderText(encabezado);
+        a.showAndWait();
+    }
+
+    // ---- Arbol de programas ------------------------------------------------
+
+    private VBox seccionProgramas() {
+        Label ayuda = new Label("Árbol binario (máximo 2 hijos por nodo) con los programas y niveles "
+                + "de la academia. La posición izquierda/derecha la elige quien inserta.");
+        ayuda.getStyleClass().add("muted");
+        ayuda.setWrapText(true);
+
+        Button pre = boton("Preorden", true);
+        Button in = boton("Inorden", true);
+        Button post = boton("Postorden", true);
+        pre.setOnAction(e -> salidaProgramas.setText("Preorden (raíz, izq, der):\n"
+                + unir(programas.arbol().preorden())));
+        in.setOnAction(e -> salidaProgramas.setText("Inorden (izq, raíz, der):\n"
+                + unir(programas.arbol().inorden())));
+        post.setOnAction(e -> salidaProgramas.setText("Postorden (izq, der, raíz):\n"
+                + unir(programas.arbol().postorden())));
+        HBox recorridos = new HBox(8, pre, in, post);
+
+        TextField padre = new TextField();
+        padre.setPromptText("Padre (p. ej. Adultos)");
+        TextField hijo = new TextField();
+        hijo.setPromptText("Nuevo nivel");
+        ComboBox<ArbolProgramas.Lado> lado = new ComboBox<>();
+        lado.getItems().addAll(ArbolProgramas.Lado.values());
+        lado.setValue(ArbolProgramas.Lado.IZQUIERDO);
+        Button insertar = boton("Insertar", false);
+        insertar.setOnAction(e -> {
+            String h = hijo.getText().trim();
+            if (h.isEmpty()) {
+                alerta(Alert.AlertType.WARNING, "Falta el nombre", "Escribe el nombre del nuevo nivel.");
+                return;
+            }
+            if (!programas.arbol().insertar(padre.getText().trim(), h, lado.getValue())) {
+                alerta(Alert.AlertType.ERROR, "No se pudo insertar",
+                        "Verifica que el padre exista, que el lado " + lado.getValue()
+                                + " esté libre (máximo 2 hijos) y que el nombre no se repita.");
+                return;
+            }
+            resaltadoPrograma = h;
+            hijo.clear();
+            dibujarProgramas();
+        });
+
+        TextField nombre = new TextField();
+        nombre.setPromptText("Nombre a buscar / eliminar");
+        Button buscar = boton("Buscar", false);
+        buscar.setOnAction(e -> {
+            var n = programas.arbol().buscar(nombre.getText());
+            if (n == null) {
+                resaltadoPrograma = null;
+                salidaProgramas.setText("Buscar \"" + nombre.getText().trim() + "\": no existe en el árbol.");
+            } else {
+                resaltadoPrograma = n.getNombre();
+                salidaProgramas.setText("Buscar \"" + n.getNombre() + "\": encontrado ("
+                        + (n.esHoja() ? "hoja" : "nodo interno") + ").");
+            }
+            dibujarProgramas();
+        });
+        Button eliminar = boton("Eliminar subárbol", false);
+        eliminar.setOnAction(e -> {
+            int quitados = programas.arbol().eliminar(nombre.getText());
+            salidaProgramas.setText(quitados == 0
+                    ? "Eliminar: no existe \"" + nombre.getText().trim() + "\"."
+                    : "Eliminar \"" + nombre.getText().trim() + "\": se quitaron " + quitados + " nodo(s).");
+            resaltadoPrograma = null;
+            dibujarProgramas();
+        });
+        Button restablecer = boton("Restablecer", false);
+        restablecer.setOnAction(e -> {
+            programas.restablecer();
+            resaltadoPrograma = null;
+            dibujarProgramas();
+        });
+
+        HBox filaInsertar = new HBox(8, padre, hijo, lado, insertar);
+        filaInsertar.setAlignment(Pos.CENTER_LEFT);
+        HBox filaBuscar = new HBox(8, nombre, buscar, eliminar, restablecer);
+        filaBuscar.setAlignment(Pos.CENTER_LEFT);
+
+        salidaProgramas.getStyleClass().add("salida-recorrido");
+        salidaProgramas.setMaxWidth(Double.MAX_VALUE);
+        salidaProgramas.setText("Elige un recorrido para ver el orden de visita.");
+
+        lienzoProgramas.setAlignment(Pos.CENTER_LEFT);
+        dibujarProgramas();
+
+        VBox panel = new VBox(12,
+                cabecera("Programas y niveles", "Árbol binario · ArbolProgramas", datosProgramas),
+                ayuda, desplazable(lienzoProgramas), recorridos, salidaProgramas,
+                filaInsertar, filaBuscar);
+        panel.getStyleClass().add("panel");
+        return panel;
+    }
+
+    private void dibujarProgramas() {
+        ArbolProgramas a = programas.arbol();
+        lienzoProgramas.getChildren().setAll(
+                DibujoArbol.crear(a.dibujar(), 124, 132, 74, resaltadoPrograma));
+        datosProgramas.setText("nodos: " + a.tamanio() + " · altura: " + a.altura());
+    }
+
+    // ---- Grafo de estados --------------------------------------------------
+
+    private VBox seccionGrafo() {
+        MaquinaEstadosSuscripcion m = suscripciones.maquinaEstados();
+        VBox filas = new VBox(6);
+        for (EstadoSuscripcion e : m.estados()) {
+            Label l = new Label(String.format("%-10s →  %-22s   BFS alcanzables: %s",
+                    e, nombres(m.siguientes(e)), nombres(m.alcanzablesDesde(e))));
+            l.getStyleClass().add("salida-recorrido");
+            l.setMaxWidth(Double.MAX_VALUE);
+            filas.getChildren().add(l);
+        }
+        Label ayuda = new Label("Transiciones permitidas entre estados de una suscripción "
+                + "(listas de adyacencia) y estados alcanzables con un recorrido en anchura.");
+        ayuda.getStyleClass().add("muted");
+        VBox panel = new VBox(12,
+                cabecera("Estados de suscripción", "Grafo dirigido · GrafoDirigido", null),
+                ayuda, filas);
+        panel.getStyleClass().add("panel");
+        return panel;
+    }
+
+    private static String nombres(EstadoSuscripcion[] estados) {
+        if (estados.length == 0) {
+            return "(ninguno)";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < estados.length; i++) {
+            sb.append(i == 0 ? "" : ", ").append(estados[i]);
+        }
+        return sb.toString();
+    }
+}
