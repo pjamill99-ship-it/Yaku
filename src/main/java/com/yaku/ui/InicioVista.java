@@ -1,5 +1,6 @@
 package com.yaku.ui;
 
+import com.yaku.estructuras.ListaEnlazadaAsistencias;
 import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Estudiante;
 import com.yaku.model.RegistroAsistencia;
@@ -57,7 +58,7 @@ public class InicioVista extends VBox {
         // Datos agregados
         List<Estudiante> alumnos = estudiantes.listarTodos();
         List<Suscripcion> subs = suscripciones.listarTodas();
-        List<RegistroAsistencia> hoy = asistencias.listarDelDia();
+        ListaEnlazadaAsistencias hoy = asistencias.listarDelDia();
         int activas = (int) subs.stream().filter(s -> s.getEstado() == EstadoSuscripcion.ACTIVA).count();
         int agotadas = (int) subs.stream().filter(s -> s.getEstado() == EstadoSuscripcion.AGOTADA).count();
         int canceladas = (int) subs.stream().filter(s -> s.getEstado() == EstadoSuscripcion.CANCELADA).count();
@@ -68,7 +69,7 @@ public class InicioVista extends VBox {
         VBox.setVgrow(this, Priority.NEVER);
 
         HBox encabezado = construirEncabezado();
-        Region metricas = construirMetricas(alumnos.size(), activas, hoy.size(), porRenovar.size());
+        Region metricas = construirMetricas(alumnos.size(), activas, hoy.obtenerTamanio(), porRenovar.size());
         HBox columnas = construirColumnas(porRenovar, hoy);
         Region distribucion = construirDistribucion(alumnos.size(), activas, agotadas, canceladas, sinSusc);
 
@@ -163,7 +164,7 @@ public class InicioVista extends VBox {
 
     // ---- Columnas (por renovar / asistencias de hoy) -----------------------
 
-    private HBox construirColumnas(List<Suscripcion> porRenovar, List<RegistroAsistencia> hoy) {
+    private HBox construirColumnas(List<Suscripcion> porRenovar, ListaEnlazadaAsistencias hoy) {
         VBox izq = construirPorRenovar(porRenovar);
         VBox der = construirAsistenciasHoy(hoy);
         HBox.setHgrow(izq, Priority.ALWAYS);
@@ -238,12 +239,12 @@ public class InicioVista extends VBox {
         return fila;
     }
 
-    private VBox construirAsistenciasHoy(List<RegistroAsistencia> hoy) {
+    private VBox construirAsistenciasHoy(ListaEnlazadaAsistencias hoy) {
         Label h = new Label("Asistencias de hoy");
         h.getStyleClass().add("card-title");
         Region esp = new Region();
         HBox.setHgrow(esp, Priority.ALWAYS);
-        Label conteo = new Label(String.valueOf(hoy.size()));
+        Label conteo = new Label(String.valueOf(hoy.obtenerTamanio()));
         conteo.getStyleClass().add("grid-titlebar-count");
         HBox head = new HBox(h, esp, conteo);
         head.getStyleClass().add("list-card-head");
@@ -252,13 +253,11 @@ public class InicioVista extends VBox {
         VBox card = new VBox(head);
         card.getStyleClass().add("list-card");
 
-        if (hoy.isEmpty()) {
+        if (hoy.estaVacia()) {
             card.getChildren().add(vacio("Aún no hay asistencias registradas hoy."));
         } else {
-            List<RegistroAsistencia> ordenadas = hoy.stream()
-                    .sorted(Comparator.comparing(RegistroAsistencia::getHora))
-                    .toList();
-            for (RegistroAsistencia a : ordenadas) {
+            // La lista enlazada ya esta ordenada por hora (insercion sobre nodos).
+            for (RegistroAsistencia a : hoy.recorrer()) {
                 Estudiante e = estudiantes.buscarPorId(a.getEstudianteId());
                 card.getChildren().add(filaAsistencia(e, a));
             }

@@ -1,5 +1,6 @@
 package com.yaku.ui;
 
+import com.yaku.estructuras.ListaEnlazadaAsistencias;
 import com.yaku.model.Estudiante;
 import com.yaku.model.Suscripcion;
 import com.yaku.model.RegistroAsistencia;
@@ -8,7 +9,6 @@ import com.yaku.service.CarrilService;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.SuscripcionService;
 
-import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -24,9 +24,6 @@ import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 
 /**
  * Modulo de asistencias (rediseno Claude Design).
@@ -123,25 +120,24 @@ public class AsistenciasVista extends VBox {
     // ---- Datos -------------------------------------------------------------
 
     private void refrescar() {
-        // Alumnos con suscripcion activa (para el selector).
-        List<Estudiante> activos = new ArrayList<>();
+        // Alumnos con suscripcion activa (para el selector): filtro con un recorrido.
+        comboAlumno.getItems().clear();
         for (Estudiante e : estudiantes.listarTodos()) {
             if (suscripciones.obtenerActiva(e.getId()) != null) {
-                activos.add(e);
+                comboAlumno.getItems().add(e);
             }
         }
-        comboAlumno.setItems(FXCollections.observableArrayList(activos));
 
-        // Asistencias del dia, ordenadas por hora.
-        List<RegistroAsistencia> delDia = new ArrayList<>(asistencias.listarDelDia());
-        delDia.sort(Comparator.comparing(RegistroAsistencia::getHora));
-
-        Node[][] filas = new Node[delDia.size()][];
-        for (int i = 0; i < filas.length; i++) {
-            filas[i] = construirFila(delDia.get(i));
+        // Asistencias del dia: la lista enlazada ya viene ordenada por hora
+        // (ordenamiento propio en el servicio), solo se recorre.
+        ListaEnlazadaAsistencias delDia = asistencias.listarDelDia();
+        RegistroAsistencia[] registros = delDia.recorrer();
+        Node[][] filas = new Node[registros.length][];
+        for (int i = 0; i < registros.length; i++) {
+            filas[i] = construirFila(registros[i]);
         }
         tabla.mostrar(filas);
-        tabla.setContador(delDia.size() + " en total");
+        tabla.setContador(delDia.obtenerTamanio() + " en total");
     }
 
     private Node[] construirFila(RegistroAsistencia a) {

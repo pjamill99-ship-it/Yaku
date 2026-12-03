@@ -1,12 +1,12 @@
 package com.yaku.service;
 
+import com.yaku.estructuras.ListaEnlazadaAsistencias;
 import com.yaku.model.RegistroAsistencia;
 import com.yaku.model.Suscripcion;
 import com.yaku.repository.IAsistenciaRepository;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.List;
 
 /**
  * Reglas de negocio de las asistencias.
@@ -51,7 +51,17 @@ public class AsistenciaService {
         return new Registro(Resultado.REGISTRADA, asistencia, activa.getClasesRestantes(), agotada);
     }
 
-    public List<RegistroAsistencia> listarDelDia() {
-        return repositorio.listarPorFecha(LocalDate.now());
+    /**
+     * Asistencias de hoy en una {@link ListaEnlazadaAsistencias}: se insertan
+     * al final en el orden en que llegan de la base de datos (por id) y luego se
+     * ordenan por hora con el ordenamiento por insercion propio de la lista.
+     */
+    public ListaEnlazadaAsistencias listarDelDia() {
+        ListaEnlazadaAsistencias lista = new ListaEnlazadaAsistencias();
+        for (RegistroAsistencia a : repositorio.listarPorFecha(LocalDate.now())) {
+            lista.insertar(a);
+        }
+        lista.ordenarPorHora();
+        return lista;
     }
 }

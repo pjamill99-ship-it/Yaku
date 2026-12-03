@@ -1,5 +1,6 @@
 package com.yaku.view;
 
+import com.yaku.estructuras.ListaEnlazadaAsistencias;
 import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Estudiante;
 import com.yaku.model.Paquete;
@@ -332,12 +333,14 @@ public class ConsolaView {
     private void verAsistenciasDelDia() {
         System.out.println("--- Asistencias registradas hoy ---");
         try {
-            List<RegistroAsistencia> lista = asistenciaService.listarDelDia();
-            if (lista.isEmpty()) {
+            ListaEnlazadaAsistencias lista = asistenciaService.listarDelDia();
+            if (lista.estaVacia()) {
                 System.out.println("No hay asistencias registradas hoy.");
             } else {
-                lista.forEach(System.out::println);
-                System.out.println("Total: " + lista.size() + " asistencia(s).");
+                for (RegistroAsistencia a : lista.recorrer()) {
+                    System.out.println(a);
+                }
+                System.out.println("Total: " + lista.obtenerTamanio() + " asistencia(s).");
             }
         } catch (RepositorioException e) {
             System.out.println("Error al obtener asistencias del dia: " + e.getMessage());

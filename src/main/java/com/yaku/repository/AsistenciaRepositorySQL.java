@@ -39,7 +39,7 @@ public class AsistenciaRepositorySQL implements IAsistenciaRepository {
     @Override
     public List<RegistroAsistencia> listarPorFecha(LocalDate fecha) {
         List<RegistroAsistencia> lista = new ArrayList<>();
-        String sql = "SELECT * FROM asistencias WHERE fecha = ? ORDER BY hora";
+        String sql = "SELECT * FROM asistencias WHERE fecha = ? ORDER BY id";
         try (PreparedStatement ps = conexion().prepareStatement(sql)) {
             ps.setDate(1, Date.valueOf(fecha));
             ResultSet rs = ps.executeQuery();
