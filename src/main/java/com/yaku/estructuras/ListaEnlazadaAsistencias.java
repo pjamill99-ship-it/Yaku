@@ -2,6 +2,8 @@ package com.yaku.estructuras;
 
 import com.yaku.model.RegistroAsistencia;
 
+import java.util.function.Function;
+
 /**
  * LISTA ENLAZADA SIMPLE de registros de asistencia; implementa el TAD
  * {@link TAD_GestionAsistencia}.
@@ -19,9 +21,15 @@ import com.yaku.model.RegistroAsistencia;
  * <p>Complejidad: insertar al final O(1); eliminar por id, buscar y recorrer
  * O(n); ordenar (insercion sobre nodos) O(n²).</p>
  *
- * <p>En Yaku contiene las asistencias del dia: el servicio la carga desde la
- * base de datos y la ordena por hora con {@link #ordenarPorHora()}; las
- * pantallas Inicio y Asistencias la recorren tal cual.</p>
+ * <p>En Yaku contiene las asistencias del dia: {@code AsistenciaService} la
+ * carga desde la base de datos al iniciar, inserta al final cada asistencia
+ * que registra la recepcion y elimina por id las que se anulan. La tabla
+ * "Registradas hoy" (Asistencias e Inicio) la recorre tal cual, despues de
+ * ordenarla por hora, por alumno o por id con el ordenamiento propio, y la
+ * busqueda por codigo de alumno es {@link #buscarPorEstudiante}. Una lista
+ * enlazada sirve porque la cantidad de asistencias del dia crece sin un tope
+ * conocido, se inserta siempre al final (O(1)) y las bajas son poco
+ * frecuentes; el ordenamiento reenlaza nodos sin mover los registros.</p>
  */
 public class ListaEnlazadaAsistencias implements TAD_GestionAsistencia {
 
@@ -29,6 +37,8 @@ public class ListaEnlazadaAsistencias implements TAD_GestionAsistencia {
     private static final class Nodo {
         RegistroAsistencia dato;
         Nodo siguiente;
+        /** Clave de ordenamiento por alumno, calculada una vez antes de ordenar. */
+        String claveAlumno;
 
         Nodo(RegistroAsistencia dato) {
             this.dato = dato;
@@ -36,7 +46,7 @@ public class ListaEnlazadaAsistencias implements TAD_GestionAsistencia {
     }
 
     /** Criterios de ordenamiento disponibles. */
-    private enum Criterio { ID, HORA }
+    private enum Criterio { ID, HORA, ALUMNO }
 
     private Nodo cabeza;
     private Nodo cola;
@@ -142,6 +152,20 @@ public class ListaEnlazadaAsistencias implements TAD_GestionAsistencia {
     }
 
     /**
+     * Ordena por alumno. {@code claveAlumno} convierte el codigo del alumno en
+     * su clave de orden (p. ej. "apellido nombre"); se evalua UNA vez por nodo
+     * (n consultas) y se guarda en el nodo, de modo que las O(n²)
+     * comparaciones del ordenamiento no vuelven a consultarla. Empates: por
+     * hora y luego por id.
+     */
+    public void ordenarPorAlumno(Function<String, String> claveAlumno) {
+        for (Nodo n = cabeza; n != null; n = n.siguiente) {
+            n.claveAlumno = claveAlumno.apply(n.dato.getEstudianteId());
+        }
+        ordenar(Criterio.ALUMNO);
+    }
+
+    /**
      * Ordenamiento por INSERCION sobre los nodos (no copia datos a un arreglo).
      *
      * Se construye una lista ordenada nueva, inicialmente vacia. Se desengancha
@@ -156,12 +180,12 @@ public class ListaEnlazadaAsistencias implements TAD_GestionAsistencia {
         Nodo actual = cabeza;
         while (actual != null) {
             Nodo siguiente = actual.siguiente;   // se guarda antes de reenlazar
-            if (ordenada == null || comparar(actual.dato, ordenada.dato, criterio) < 0) {
+            if (ordenada == null || comparar(actual, ordenada, criterio) < 0) {
                 actual.siguiente = ordenada;
                 ordenada = actual;
             } else {
                 Nodo p = ordenada;
-                while (p.siguiente != null && comparar(p.siguiente.dato, actual.dato, criterio) <= 0) {
+                while (p.siguiente != null && comparar(p.siguiente, actual, criterio) <= 0) {
                     p = p.siguiente;
                 }
                 actual.siguiente = p.siguiente;
@@ -176,8 +200,16 @@ public class ListaEnlazadaAsistencias implements TAD_GestionAsistencia {
         }
     }
 
-    private static int comparar(RegistroAsistencia a, RegistroAsistencia b, Criterio criterio) {
-        if (criterio == Criterio.HORA) {
+    private static int comparar(Nodo na, Nodo nb, Criterio criterio) {
+        RegistroAsistencia a = na.dato;
+        RegistroAsistencia b = nb.dato;
+        if (criterio == Criterio.ALUMNO) {
+            int c = na.claveAlumno.compareTo(nb.claveAlumno);
+            if (c != 0) {
+                return c;
+            }
+        }
+        if (criterio == Criterio.HORA || criterio == Criterio.ALUMNO) {
             int c = a.getFecha().compareTo(b.getFecha());
             if (c != 0) {
                 return c;

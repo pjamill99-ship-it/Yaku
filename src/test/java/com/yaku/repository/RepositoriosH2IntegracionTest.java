@@ -177,6 +177,36 @@ class RepositoriosH2IntegracionTest {
     }
 
     @Test
+    @DisplayName("Asistencias del dia en lista enlazada || registrar EST001 y EST002, ordenar por id, buscar EST002, anular la de EST001 (quedo AGOTADA) y deshacer || lista con 2, 1 tras anular; clase devuelta y ACTIVA; al deshacer vuelve el registro y se descuenta otra vez")
+    void asistenciasDelDia() {
+        SuscripcionService ss = new SuscripcionService(suscripciones);
+        AsistenciaService as = new AsistenciaService(asistencias, ss);
+        ss.abonar("EST001", 1);
+        ss.abonar("EST002", 5);
+        AsistenciaService.Registro r1 = as.registrar("EST001");
+        as.registrar("EST002");
+        assertTrue(r1.agotada());
+        assertEquals(2, as.asistenciasDeHoy().obtenerTamanio());
+        as.ordenarDelDia(AsistenciaService.Orden.ID, null);
+        assertEquals(r1.asistencia().getId(), as.asistenciasDeHoy().recorrer()[0].getId());
+        assertEquals(1, as.buscarHoyPorAlumno("EST002").length);
+
+        AsistenciaService.Anulacion an = as.anular(r1.asistencia().getId());
+        assertTrue(an.claseDevuelta());
+        assertEquals(1, as.asistenciasDeHoy().obtenerTamanio());
+        assertEquals(0, asistencias.contarPorEstudiante("EST001"));
+        assertSame(EstadoSuscripcion.ACTIVA, ss.obtenerSuscripcion("EST001").getEstado());
+        assertEquals(1, ss.obtenerSuscripcion("EST001").getClasesRestantes());
+        assertNull(as.anular(99999).registro());
+
+        as.deshacerAnulacion(an);
+        assertEquals(2, as.asistenciasDeHoy().obtenerTamanio());
+        assertEquals(1, asistencias.contarPorEstudiante("EST001"));
+        assertSame(EstadoSuscripcion.AGOTADA, ss.obtenerSuscripcion("EST001").getEstado());
+        assertEquals(2, new AsistenciaService(asistencias, ss).asistenciasDeHoy().obtenerTamanio());   // desde la BD
+    }
+
+    @Test
     @DisplayName("Indice de saldos AVL por codigo || 5 alumnos con saldo cargados en orden ascendente, descendente y por fecha || consultas sin ir a la BD; 2 rotaciones en asc y en desc; |FE|<=1 en todos los ordenes")
     void indiceDeSaldosAvl() {
         for (int i = 3; i <= 5; i++) {
@@ -220,7 +250,7 @@ class RepositoriosH2IntegracionTest {
         assertEquals(2, ss.obtenerSuscripcion("EST001").getClasesRestantes());
         assertNull(as.atenderSiguiente());
 
-        ListaEnlazadaAsistencias delDia = as.listarDelDia();
+        ListaEnlazadaAsistencias delDia = as.asistenciasDeHoy();
         assertEquals(1, delDia.obtenerTamanio());
         ListaDobleHistorial h = as.historialDe("EST001");
         assertEquals(1, h.tamanio());

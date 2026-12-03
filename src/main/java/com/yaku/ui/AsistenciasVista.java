@@ -7,6 +7,7 @@ import com.yaku.model.RegistroAsistencia;
 import com.yaku.service.AsistenciaService;
 import com.yaku.service.CarrilService;
 import com.yaku.service.EstudianteService;
+import com.yaku.service.GestorDeshacer;
 import com.yaku.service.SuscripcionService;
 
 import javafx.geometry.Insets;
@@ -48,22 +49,18 @@ public class AsistenciasVista extends VBox {
     private final RecepcionPanel panelRecepcion;
 
     private final ComboBox<Estudiante> comboAlumno = new ComboBox<>();
-    private final TablaGrid tabla = new TablaGrid(new TablaGrid.Columna[]{
-            new TablaGrid.Columna("ALUMNO", 0, false),
-            new TablaGrid.Columna("ID", 130, false),
-            new TablaGrid.Columna("HORA", 120, false),
-            new TablaGrid.Columna("SALDO TRAS REGISTRO", 180, true)},
-            "Aún no hay asistencias registradas hoy.")
-            .conCabecera("Registradas hoy");
+    private final AsistenciasHoyPanel tabla;
 
     public AsistenciasVista(EstudianteService estudiantes,
                             SuscripcionService suscripciones,
                             AsistenciaService asistencias,
-                            CarrilService carriles) {
+                            CarrilService carriles,
+                            GestorDeshacer gestor) {
         this.estudiantes = estudiantes;
         this.suscripciones = suscripciones;
         this.asistencias = asistencias;
         this.panelCarriles = new CarrilesPanel(estudiantes, carriles);
+        this.tabla = new AsistenciasHoyPanel(estudiantes, suscripciones, asistencias, gestor, this::refrescar);
         this.panelHistorial = new HistorialAlumnoPanel(estudiantes, asistencias);
         this.panelRecepcion = new RecepcionPanel(estudiantes, suscripciones, asistencias, () -> {
             refrescar();
@@ -79,7 +76,6 @@ public class AsistenciasVista extends VBox {
         VBox.setMargin(encabezado, new Insets(0, 0, 20, 0));
         VBox.setMargin(panel, new Insets(0, 0, 18, 0));
         VBox.setMargin(panelCarriles, new Insets(18, 0, 0, 0));
-        tabla.setMinHeight(260);
 
         refrescar();
     }
@@ -137,38 +133,9 @@ public class AsistenciasVista extends VBox {
             }
         }
 
-        // Asistencias del dia: la lista enlazada ya viene ordenada por hora
-        // (ordenamiento propio en el servicio), solo se recorre.
-        ListaEnlazadaAsistencias delDia = asistencias.listarDelDia();
-        RegistroAsistencia[] registros = delDia.recorrer();
-        Node[][] filas = new Node[registros.length][];
-        for (int i = 0; i < registros.length; i++) {
-            filas[i] = construirFila(registros[i]);
+        if (tabla != null) {
+            tabla.refrescar();
         }
-        tabla.mostrar(filas);
-        tabla.setContador(delDia.obtenerTamanio() + " en total");
-    }
-
-    private Node[] construirFila(RegistroAsistencia a) {
-        Estudiante e = estudiantes.buscarPorId(a.getEstudianteId());
-        String nombreTxt = e != null ? e.getNombre() + " " + e.getApellido() : a.getEstudianteId();
-
-        Label nombre = new Label(nombreTxt);
-        nombre.getStyleClass().add("grid-cell");
-        nombre.setStyle("-fx-font-weight:500;");
-
-        Label id = TablaGrid.celda(a.getEstudianteId(), "cell-id");
-        id.setStyle("-fx-font-size:13px;");
-
-        Label hora = TablaGrid.celda(a.getHora().format(FMT_HORA), "cell-mono");
-        hora.setStyle("-fx-font-size:13px; -fx-text-fill:#5a6b70;");
-
-        Suscripcion s = suscripciones.obtenerSuscripcion(a.getEstudianteId());
-        String saldoTxt = s == null ? "—" : s.getClasesRestantes() + " clases";
-        Label saldo = TablaGrid.celda(saldoTxt, null);
-        saldo.setStyle("-fx-font-size:13px; -fx-text-fill:#5a6b70;");
-
-        return new Node[]{nombre, id, hora, saldo};
     }
 
     // ---- Accion ------------------------------------------------------------

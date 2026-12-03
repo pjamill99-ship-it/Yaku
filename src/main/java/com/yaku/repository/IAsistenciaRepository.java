@@ -16,6 +16,9 @@ public interface IAsistenciaRepository {
     /** Persiste un registro de asistencia y le asigna su id generado. */
     void guardar(RegistroAsistencia asistencia);
 
+    /** Elimina el registro de asistencia con ese id (anulacion). */
+    void eliminar(int id);
+
     /**
      * Devuelve las asistencias de la fecha indicada en orden de registro (id).
      * El ordenamiento por hora lo hace el servicio con la lista enlazada propia.

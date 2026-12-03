@@ -64,7 +64,7 @@ public class InicioVista extends VBox {
 
         // Datos agregados
         int totalAlumnos = estudiantes.cantidad();
-        ListaEnlazadaAsistencias hoy = asistencias.listarDelDia();
+        ListaEnlazadaAsistencias hoy = asistencias.asistenciasDeHoy();
         // Conteo por estado con un unico recorrido (sin streams).
         int activas = 0, agotadas = 0, canceladas = 0, totalSubs = 0;
         for (Suscripcion s : suscripciones.listarTodas()) {

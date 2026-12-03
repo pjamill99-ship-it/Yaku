@@ -102,4 +102,19 @@ class ListaEnlazadaAsistenciasTest {
         assertEquals(0, vacia.recorrer().length);
         assertFalse(vacia.eliminarPorId(1));
     }
+
+    @Test
+    @DisplayName("Ordenar por alumno || [#3 EST001 10:30, #1 EST002 09:00, #2 EST001 08:15]; EST001 = 'Quispe', EST002 = 'Castro' || [#1 (Castro), #2 (Quispe 08:15), #3 (Quispe 10:30)]; la clave se calcula una vez por nodo")
+    void ordenarPorAlumno() {
+        int[] consultas = new int[1];
+        lista.ordenarPorAlumno(codigo -> {
+            consultas[0]++;
+            return codigo.equals("EST001") ? "quispe mateo" : "castro luciana";
+        });
+        assertArrayEquals(new int[]{1, 2, 3}, ids(lista.recorrer()));
+        assertEquals(3, consultas[0]);
+        lista.insertar(r(4, "EST002", "07:00"));
+        lista.ordenarPorAlumno(codigo -> codigo.equals("EST001") ? "quispe mateo" : "castro luciana");
+        assertArrayEquals(new int[]{4, 1, 2, 3}, ids(lista.recorrer()));
+    }
 }

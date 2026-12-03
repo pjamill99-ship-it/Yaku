@@ -181,7 +181,7 @@ public class AppFX extends Application {
                     catalogoService, gestorDeshacer, this::seleccionar);
             case "Estudiantes" -> new EstudiantesVista(estudianteService, suscripcionService, gestorDeshacer);
             case "Suscripciones" -> new SuscripcionesVista(estudianteService, suscripcionService, catalogoService, gestorDeshacer);
-            case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService, carrilService);
+            case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService, carrilService, gestorDeshacer);
             case "Historial" -> new HistorialVista(gestorDeshacer);
             default -> placeholder(pantalla);
         };

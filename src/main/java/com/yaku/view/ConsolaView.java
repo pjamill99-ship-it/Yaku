@@ -346,7 +346,7 @@ public class ConsolaView {
     private void verAsistenciasDelDia() {
         System.out.println("--- Asistencias registradas hoy ---");
         try {
-            ListaEnlazadaAsistencias lista = asistenciaService.listarDelDia();
+            ListaEnlazadaAsistencias lista = asistenciaService.asistenciasDeHoy();
             if (lista.estaVacia()) {
                 System.out.println("No hay asistencias registradas hoy.");
             } else {

@@ -37,6 +37,16 @@ public class AsistenciaRepositorySQL implements IAsistenciaRepository {
     }
 
     @Override
+    public void eliminar(int id) {
+        try (PreparedStatement ps = conexion().prepareStatement("DELETE FROM asistencias WHERE id = ?")) {
+            ps.setInt(1, id);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new RepositorioException("No se pudo anular la asistencia", e);
+        }
+    }
+
+    @Override
     public List<RegistroAsistencia> listarPorFecha(LocalDate fecha) {
         List<RegistroAsistencia> lista = new ArrayList<>();
         String sql = "SELECT * FROM asistencias WHERE fecha = ? ORDER BY id";

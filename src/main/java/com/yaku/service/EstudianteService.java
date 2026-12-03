@@ -124,6 +124,16 @@ public class EstudianteService {
         return indicePorNombre.tamano();
     }
 
+    /**
+     * Clave para ordenar por alumno ("apellido nombre", sin tildes ni
+     * mayusculas); el codigo si el alumno no existe. La usa el orden "por
+     * alumno" de la lista de asistencias del dia.
+     */
+    public String claveOrdenAlumno(String id) {
+        Estudiante e = repositorio.buscarPorId(id);
+        return e == null ? id : normalizar(e.getApellido()) + " " + normalizar(e.getNombre()) + " " + id;
+    }
+
     /** Devuelve el estudiante con ese id, o null si no existe. */
     public Estudiante buscarPorId(String id) {
         return repositorio.buscarPorId(id);

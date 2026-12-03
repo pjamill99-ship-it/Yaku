@@ -125,6 +125,24 @@ public class SuscripcionService {
         return agotada;
     }
 
+    /**
+     * Devuelve una clase al saldo (anulacion de una asistencia). Si la
+     * suscripcion estaba AGOTADA vuelve a ACTIVA (arista AGOTADA → ACTIVA del
+     * grafo). Una suscripcion CANCELADA no recupera saldo.
+     * @return true si se devolvio la clase.
+     */
+    public boolean devolverClase(String estudianteId) {
+        Suscripcion s = indiceSaldos.buscar(estudianteId);
+        if (s == null || s.getEstado() == EstadoSuscripcion.CANCELADA) {
+            return false;
+        }
+        s.setClasesRestantes(s.getClasesRestantes() + 1);
+        cambiarEstado(s, EstadoSuscripcion.ACTIVA);
+        repositorio.actualizar(s);
+        sincronizar(s);
+        return true;
+    }
+
     /** Cancela la suscripcion del estudiante y anula su saldo de clases. */
     public ResultadoCancelacion cancelar(String estudianteId) {
         Suscripcion s = indiceSaldos.buscar(estudianteId);
