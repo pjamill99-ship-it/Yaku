@@ -211,7 +211,7 @@ public class SuscripcionesVista extends VBox {
         Button abonar = TablaGrid.botonPill("Abonar", true);
         abonar.setOnAction(ev -> abonarClases(e));
         Button cancelar = TablaGrid.botonPill("Cancelar", false);
-        cancelar.setDisable(s.getEstado() == EstadoSuscripcion.CANCELADA);
+        cancelar.setDisable(!suscripciones.puedeCancelarse(s));   // arista X -> CANCELADA del grafo
         cancelar.setOnAction(ev -> cancelarSuscripcion(e));
         HBox acciones = new HBox(7, abonar, cancelar);
         acciones.setAlignment(Pos.CENTER_RIGHT);

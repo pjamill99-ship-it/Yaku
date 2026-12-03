@@ -178,9 +178,13 @@ public class SuscripcionService {
         return maquina.siguientes(estado);
     }
 
-    /** Maquina de estados (grafo dirigido), para mostrarla en la vista de estructuras. */
-    public MaquinaEstadosSuscripcion maquinaEstados() {
-        return maquina;
+    /**
+     * true si el grafo de estados tiene la arista {@code estado -> CANCELADA};
+     * la pantalla Suscripciones lo usa para habilitar el boton "Cancelar".
+     */
+    public boolean puedeCancelarse(Suscripcion s) {
+        return s != null && maquina.puedeTransicionar(s.getEstado(), EstadoSuscripcion.CANCELADA)
+                && s.getEstado() != EstadoSuscripcion.CANCELADA;
     }
 
     /**

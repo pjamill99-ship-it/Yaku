@@ -25,7 +25,13 @@ import java.util.function.IntFunction;
  * BFS {@link #alcanzablesDesde} O(V + E) usando la cola propia
  * {@link ColaRecepcion}.</p>
  *
- * <p>En Yaku es el grafo de transiciones de {@code MaquinaEstadosSuscripcion}.</p>
+ * <p>En Yaku es el grafo de transiciones de {@code MaquinaEstadosSuscripcion}:
+ * {@code SuscripcionService} valida contra el cada cambio de estado (abonar,
+ * consumir la ultima clase, cancelar, anular una asistencia) con
+ * {@link #existeArista}, y la pantalla Suscripciones habilita "Cancelar" solo
+ * si existe la arista hacia CANCELADA. Un grafo sirve porque las reglas son
+ * pares (origen, destino) dirigidos: CANCELADA → ACTIVA esta permitido, pero
+ * CANCELADA → AGOTADA no.</p>
  *
  * @param <T> tipo de los vertices (se comparan con {@code equals}).
  */
