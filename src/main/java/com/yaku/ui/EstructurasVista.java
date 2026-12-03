@@ -1,7 +1,10 @@
 package com.yaku.ui;
 
+import com.yaku.estructuras.ArbolBinarioBusqueda;
 import com.yaku.estructuras.ArbolProgramas;
 import com.yaku.model.EstadoSuscripcion;
+import com.yaku.model.Estudiante;
+import com.yaku.service.EstudianteService;
 import com.yaku.service.MaquinaEstadosSuscripcion;
 import com.yaku.service.ProgramaService;
 import com.yaku.service.SuscripcionService;
@@ -28,6 +31,7 @@ import javafx.scene.layout.VBox;
  *
  * <ul>
  *   <li>Arbol binario de programas y niveles ({@link ArbolProgramas}).</li>
+ *   <li>Arbol binario de busqueda de estudiantes ({@link ArbolBinarioBusqueda}).</li>
  *   <li>Grafo dirigido de estados de suscripcion (adyacencia y BFS).</li>
  * </ul>
  */
@@ -35,6 +39,7 @@ public class EstructurasVista extends VBox {
 
     private final ProgramaService programas;
     private final SuscripcionService suscripciones;
+    private final EstudianteService estudiantes;
 
     // --- Arbol de programas
     private final StackPane lienzoProgramas = new StackPane();
@@ -42,9 +47,11 @@ public class EstructurasVista extends VBox {
     private final Label salidaProgramas = new Label();
     private String resaltadoPrograma;
 
-    public EstructurasVista(ProgramaService programas, SuscripcionService suscripciones) {
+    public EstructurasVista(ProgramaService programas, SuscripcionService suscripciones,
+                            EstudianteService estudiantes) {
         this.programas = programas;
         this.suscripciones = suscripciones;
+        this.estudiantes = estudiantes;
 
         setSpacing(18);
         Label titulo = new Label("Estructuras");
@@ -54,7 +61,7 @@ public class EstructurasVista extends VBox {
         VBox encabezado = new VBox(5, titulo, sub);
         VBox.setMargin(encabezado, new Insets(0, 0, 2, 0));
 
-        getChildren().addAll(encabezado, seccionProgramas(), seccionGrafo());
+        getChildren().addAll(encabezado, seccionProgramas(), seccionAbb(), seccionGrafo());
     }
 
     // ---- Utilidades de maquetacion compartidas por las secciones -----------
@@ -216,6 +223,49 @@ public class EstructurasVista extends VBox {
         lienzoProgramas.getChildren().setAll(
                 DibujoArbol.crear(a.dibujar(), 124, 132, 74, resaltadoPrograma));
         datosProgramas.setText("nodos: " + a.tamanio() + " · altura: " + a.altura());
+    }
+
+    // ---- ABB de estudiantes ------------------------------------------------
+
+    /**
+     * Indice real de estudiantes (ABB ordenado por "apellido nombre id") que usa
+     * la pestana Estudiantes: dibujo, altura y los tres recorridos.
+     */
+    private VBox seccionAbb() {
+        ArbolBinarioBusqueda<Estudiante> abb = estudiantes.indicePorNombre();
+        Label datos = new Label("nodos: " + abb.tamano() + " · altura: " + abb.altura());
+        Label ayuda = new Label("Índice de la pestaña Estudiantes. Clave: apellido + nombre + id "
+                + "(sin tildes). A la izquierda de cada nodo, claves menores; a la derecha, mayores. "
+                + "El inorden sale ordenado alfabéticamente.");
+        ayuda.getStyleClass().add("muted");
+        ayuda.setWrapText(true);
+
+        StackPane lienzo = new StackPane(DibujoArbol.crear(
+                abb.dibujar(e -> e.getApellido()), 104, 112, 70, null));
+        lienzo.setAlignment(Pos.CENTER_LEFT);
+
+        Label salida = salida();
+        Button pre = boton("Preorden", true);
+        Button in = boton("Inorden", true);
+        Button post = boton("Postorden", true);
+        pre.setOnAction(e -> salida.setText("Preorden (raíz, izq, der):\n" + unir(etiquetas(abb.preorden()))));
+        in.setOnAction(e -> salida.setText("Inorden (izq, raíz, der) = orden alfabético:\n"
+                + unir(etiquetas(abb.enOrden()))));
+        post.setOnAction(e -> salida.setText("Postorden (izq, der, raíz):\n" + unir(etiquetas(abb.postorden()))));
+
+        VBox panel = new VBox(12,
+                cabecera("Índice de estudiantes", "Árbol binario de búsqueda · ArbolBinarioBusqueda", datos),
+                ayuda, desplazable(lienzo), new HBox(8, pre, in, post), salida);
+        panel.getStyleClass().add("panel");
+        return panel;
+    }
+
+    private static String[] etiquetas(Estudiante[] arr) {
+        String[] r = new String[arr.length];
+        for (int i = 0; i < arr.length; i++) {
+            r[i] = arr[i].getApellido() + " " + arr[i].getNombre() + " (" + arr[i].getId() + ")";
+        }
+        return r;
     }
 
     // ---- Grafo de estados --------------------------------------------------

@@ -175,7 +175,7 @@ public class AppFX extends Application {
             case "Suscripciones" -> new SuscripcionesVista(estudianteService, suscripcionService);
             case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService, carrilService);
             case "Historial" -> new HistorialVista(gestorDeshacer);
-            case "Estructuras" -> new EstructurasVista(programaService, suscripcionService);
+            case "Estructuras" -> new EstructurasVista(programaService, suscripcionService, estudianteService);
             default -> placeholder(pantalla);
         };
     }

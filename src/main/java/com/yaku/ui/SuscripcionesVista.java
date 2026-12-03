@@ -30,10 +30,8 @@ import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * Modulo de suscripciones (rediseno Claude Design).
@@ -157,21 +155,27 @@ public class SuscripcionesVista extends VBox {
 
     // ---- Tabla -------------------------------------------------------------
 
+    /**
+     * Las filas salen ya ordenadas por apellido y nombre porque se recorre el
+     * ABB de estudiantes en inorden (no se ordena con Comparator). Se hacen dos
+     * pasadas: una cuenta los alumnos con suscripcion y la otra arma las filas.
+     */
     private void refrescar() {
-        List<Fila> filas = new ArrayList<>();
-        for (Suscripcion s : suscripciones.listarTodas()) {
-            Estudiante e = estudiantes.buscarPorId(s.getEstudianteId());
-            if (e != null) {
-                filas.add(new Fila(e, s));
+        Estudiante[] ordenados = estudiantes.listarTodos();
+        Suscripcion[] susc = new Suscripcion[ordenados.length];
+        int conSuscripcion = 0;
+        for (int i = 0; i < ordenados.length; i++) {
+            susc[i] = suscripciones.obtenerSuscripcion(ordenados[i].getId());
+            if (susc[i] != null) {
+                conSuscripcion++;
             }
         }
-        filas.sort(Comparator
-                .comparing((Fila f) -> f.estudiante.getApellido(), String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(f -> f.estudiante.getNombre(), String.CASE_INSENSITIVE_ORDER));
-
-        Node[][] celdas = new Node[filas.size()][];
-        for (int i = 0; i < celdas.length; i++) {
-            celdas[i] = construirFila(filas.get(i).estudiante, filas.get(i).suscripcion);
+        Node[][] celdas = new Node[conSuscripcion][];
+        int k = 0;
+        for (int i = 0; i < ordenados.length; i++) {
+            if (susc[i] != null) {
+                celdas[k++] = construirFila(ordenados[i], susc[i]);
+            }
         }
         tabla.mostrar(celdas);
     }
@@ -206,15 +210,12 @@ public class SuscripcionesVista extends VBox {
         return new Node[]{alumno, TablaGrid.badge(s), clases, inicio, acciones};
     }
 
-    /** Par (estudiante, suscripcion) para ordenar antes de pintar. */
-    private record Fila(Estudiante estudiante, Suscripcion suscripcion) {}
-
     // ---- Acciones ----------------------------------------------------------
 
     /** Abre el dialogo de abono y aplica el abono. Si {@code fijo} no es null, el alumno viene dado. */
     private void abonarClases(Estudiante fijo) {
-        List<Estudiante> alumnos = estudiantes.listarTodos();
-        if (fijo == null && alumnos.isEmpty()) {
+        Estudiante[] alumnos = estudiantes.listarTodos();
+        if (fijo == null && alumnos.length == 0) {
             error("Sin alumnos", "Primero registra un alumno en la pestaña Estudiantes.");
             return;
         }
@@ -435,7 +436,7 @@ public class SuscripcionesVista extends VBox {
     }
 
     /** Dialogo con nombre/clases/precio; devuelve el paquete validado o vacio si se cancela. */
-    private java.util.Optional<Paquete> dialogoPaquete(String titulo, Paquete actual) {
+    private Optional<Paquete> dialogoPaquete(String titulo, Paquete actual) {
         TextField nombre = new TextField(actual == null ? "" : actual.nombre());
         TextField clases = new TextField(actual == null ? "" : String.valueOf(actual.clases()));
         TextField precio = new TextField(actual == null ? "" : String.valueOf(actual.precio()));
@@ -452,7 +453,7 @@ public class SuscripcionesVista extends VBox {
         d.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
         d.getDialogPane().setContent(g);
         if (d.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         try {
             String n = nombre.getText().trim();
@@ -461,10 +462,10 @@ public class SuscripcionesVista extends VBox {
             if (n.isEmpty() || c <= 0 || p < 0) {
                 throw new NumberFormatException();
             }
-            return java.util.Optional.of(new Paquete(n, c, p));
+            return Optional.of(new Paquete(n, c, p));
         } catch (NumberFormatException ex) {
             error("Datos inválidos", "Ingresa un nombre, clases > 0 y un precio válido.");
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
     }
 

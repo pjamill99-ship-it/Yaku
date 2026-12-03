@@ -5,7 +5,6 @@ import com.yaku.model.Estudiante;
 import com.yaku.repository.IEstudianteRepository;
 
 import java.text.Normalizer;
-import java.util.List;
 
 /**
  * Reglas de negocio de los estudiantes.
@@ -29,7 +28,7 @@ public class EstudianteService {
 
     /** Indice ordenado por "apellido nombre id" para busqueda y listado. */
     private final ArbolBinarioBusqueda<Estudiante> indicePorNombre =
-            new ArbolBinarioBusqueda<>(EstudianteService::claveNombre);
+            new ArbolBinarioBusqueda<>(EstudianteService::claveNombre, Estudiante[]::new);
 
     public EstudianteService(IEstudianteRepository repositorio, SuscripcionService suscripcionService) {
         this.repositorio = repositorio;
@@ -112,13 +111,18 @@ public class EstudianteService {
      * Busca estudiantes cuyo "apellido nombre" empiece por el texto dado,
      * usando el arbol binario de busqueda. Devuelve los resultados ya ordenados.
      */
-    public List<Estudiante> buscarPorNombre(String texto) {
+    public Estudiante[] buscarPorNombre(String texto) {
         return indicePorNombre.buscarPorPrefijo(normalizar(texto));
     }
 
     /** Devuelve todos los estudiantes ordenados (recorrido en-orden del arbol). */
-    public List<Estudiante> listarTodos() {
+    public Estudiante[] listarTodos() {
         return indicePorNombre.enOrden();
+    }
+
+    /** Indice ABB por nombre (solo lectura), para dibujarlo y mostrar sus recorridos. */
+    public ArbolBinarioBusqueda<Estudiante> indicePorNombre() {
+        return indicePorNombre;
     }
 
     /** Clave de ordenamiento: "apellido nombre id", normalizada y unica por id. */

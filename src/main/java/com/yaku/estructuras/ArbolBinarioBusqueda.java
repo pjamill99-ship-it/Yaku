@@ -1,20 +1,29 @@
 package com.yaku.estructuras;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 
 /**
  * Arbol binario de busqueda (BST) generico, ordenado por una clave de tipo
  * {@code String} que se extrae de cada valor.
  *
- * Implementacion propia (no usa {@code TreeMap}/{@code TreeSet}) para el curso
- * de Algoritmos y Estructuras de Datos. Ofrece:
+ * Implementacion propia (no usa {@code TreeMap}/{@code TreeSet} ni listas de
+ * {@code java.util}) para el curso de Algoritmos y Estructuras de Datos.
+ * Propiedad de orden: para todo nodo, las claves de su subarbol izquierdo son
+ * menores y las de su subarbol derecho, mayores. Ofrece:
  * <ul>
- *   <li>{@link #insertar} / {@link #eliminar} — O(altura).</li>
- *   <li>{@link #enOrden} — recorrido en-orden, devuelve los valores ordenados.</li>
+ *   <li>{@link #insertar} / {@link #eliminar} / {@link #buscar} — O(h), con h
+ *       la altura (O(log n) si esta equilibrado, O(n) en el peor caso).</li>
+ *   <li>{@link #enOrden} — recorrido inorden: devuelve los valores ORDENADOS.</li>
+ *   <li>{@link #preorden} / {@link #postorden} — los otros dos recorridos en profundidad.</li>
+ *   <li>{@link #altura} — O(n).</li>
  *   <li>{@link #buscarPorPrefijo} — busqueda por prefijo con poda de ramas.</li>
+ *   <li>{@link #dibujar} — posiciones de cada nodo para dibujarlo en la GUI.</li>
  * </ul>
+ * Los recorridos devuelven arreglos {@code T[]} creados con la fabrica que se
+ * pasa al constructor (p. ej. {@code Estudiante[]::new}).
+ *
+ * En Yaku es el indice de estudiantes ordenado por "apellido nombre id".
  *
  * Se asume que las claves son unicas; si se inserta una clave ya existente se
  * reemplaza el valor asociado sin alterar la estructura.
@@ -34,12 +43,17 @@ public class ArbolBinarioBusqueda<T> {
     }
 
     private final Function<T, String> claveDe;
+    private final IntFunction<T[]> fabrica;
     private Nodo raiz;
     private int tamano;
 
-    /** @param claveDe funcion que obtiene la clave de ordenamiento de cada valor. */
-    public ArbolBinarioBusqueda(Function<T, String> claveDe) {
+    /**
+     * @param claveDe funcion que obtiene la clave de ordenamiento de cada valor.
+     * @param fabrica crea arreglos del tipo de los valores (para los recorridos).
+     */
+    public ArbolBinarioBusqueda(Function<T, String> claveDe, IntFunction<T[]> fabrica) {
         this.claveDe = claveDe;
+        this.fabrica = fabrica;
     }
 
     public int tamano() {
@@ -138,47 +152,130 @@ public class ArbolBinarioBusqueda<T> {
     /**
      * Devuelve, ordenados, todos los valores cuya clave empieza por {@code prefijo}.
      * Poda las ramas que no pueden contener coincidencias, evitando recorrer todo
-     * el arbol.
+     * el arbol. Se hacen dos pasadas con la misma poda: la primera cuenta las
+     * coincidencias (para crear el arreglo exacto) y la segunda las copia.
      */
-    public List<T> buscarPorPrefijo(String prefijo) {
-        List<T> resultados = new ArrayList<>();
-        buscarPorPrefijo(raiz, prefijo, resultados);
-        return resultados;
+    public T[] buscarPorPrefijo(String prefijo) {
+        int cantidad = buscarPorPrefijo(raiz, prefijo, null, new int[1]);
+        T[] resultado = fabrica.apply(cantidad);
+        buscarPorPrefijo(raiz, prefijo, resultado, new int[1]);
+        return resultado;
     }
 
-    private void buscarPorPrefijo(Nodo n, String prefijo, List<T> acc) {
+    /**
+     * Recorre (con poda) las coincidencias en inorden. Si {@code acc} es null
+     * solo las cuenta; si no, las copia en {@code acc[pos[0]++]}.
+     * @return la cantidad de coincidencias del subarbol.
+     */
+    private int buscarPorPrefijo(Nodo n, String prefijo, T[] acc, int[] pos) {
         if (n == null) {
-            return;
+            return 0;
         }
         if (n.clave.startsWith(prefijo)) {
             // Este nodo coincide; ambos subarboles pueden tener coincidencias.
-            buscarPorPrefijo(n.izquierdo, prefijo, acc);
-            acc.add(n.valor);
-            buscarPorPrefijo(n.derecho, prefijo, acc);
+            int c = buscarPorPrefijo(n.izquierdo, prefijo, acc, pos);
+            if (acc != null) {
+                acc[pos[0]++] = n.valor;
+            }
+            return c + 1 + buscarPorPrefijo(n.derecho, prefijo, acc, pos);
         } else if (prefijo.compareTo(n.clave) < 0) {
             // El prefijo es menor: las coincidencias solo pueden estar a la izquierda.
-            buscarPorPrefijo(n.izquierdo, prefijo, acc);
+            return buscarPorPrefijo(n.izquierdo, prefijo, acc, pos);
         } else {
             // El prefijo es mayor: las coincidencias solo pueden estar a la derecha.
-            buscarPorPrefijo(n.derecho, prefijo, acc);
+            return buscarPorPrefijo(n.derecho, prefijo, acc, pos);
         }
     }
 
-    // ---- Recorrido -------------------------------------------------------
+    // ---- Recorridos (devuelven arreglos propios) -------------------------
 
-    /** Recorrido en-orden: devuelve todos los valores ordenados por clave. */
-    public List<T> enOrden() {
-        List<T> acc = new ArrayList<>();
-        enOrden(raiz, acc);
+    /** Recorrido INORDEN (izq, raiz, der): todos los valores ordenados por clave. O(n). */
+    public T[] enOrden() {
+        T[] acc = fabrica.apply(tamano);
+        enOrden(raiz, acc, new int[1]);
         return acc;
     }
 
-    private void enOrden(Nodo n, List<T> acc) {
+    /** Alias de {@link #enOrden()} con el nombre usado en los demas arboles. */
+    public T[] inorden() {
+        return enOrden();
+    }
+
+    private void enOrden(Nodo n, T[] acc, int[] pos) {
         if (n == null) {
             return;
         }
-        enOrden(n.izquierdo, acc);
-        acc.add(n.valor);
-        enOrden(n.derecho, acc);
+        enOrden(n.izquierdo, acc, pos);
+        acc[pos[0]++] = n.valor;
+        enOrden(n.derecho, acc, pos);
+    }
+
+    /** Recorrido PREORDEN (raiz, izq, der). O(n). */
+    public T[] preorden() {
+        T[] acc = fabrica.apply(tamano);
+        preorden(raiz, acc, new int[1]);
+        return acc;
+    }
+
+    private void preorden(Nodo n, T[] acc, int[] pos) {
+        if (n == null) {
+            return;
+        }
+        acc[pos[0]++] = n.valor;
+        preorden(n.izquierdo, acc, pos);
+        preorden(n.derecho, acc, pos);
+    }
+
+    /** Recorrido POSTORDEN (izq, der, raiz). O(n). */
+    public T[] postorden() {
+        T[] acc = fabrica.apply(tamano);
+        postorden(raiz, acc, new int[1]);
+        return acc;
+    }
+
+    private void postorden(Nodo n, T[] acc, int[] pos) {
+        if (n == null) {
+            return;
+        }
+        postorden(n.izquierdo, acc, pos);
+        postorden(n.derecho, acc, pos);
+        acc[pos[0]++] = n.valor;
+    }
+
+    // ---- Altura y dibujo -------------------------------------------------
+
+    /**
+     * Altura del arbol: vacio = 0, una hoja = 1;
+     * altura(n) = 1 + max(altura(izq), altura(der)). O(n).
+     */
+    public int altura() {
+        return altura(raiz);
+    }
+
+    private int altura(Nodo n) {
+        return n == null ? 0 : 1 + Math.max(altura(n.izquierdo), altura(n.derecho));
+    }
+
+    /**
+     * Calcula la posicion de cada nodo para dibujarlo (ver {@link PosicionNodo}):
+     * el indice del arreglo se asigna en preorden y la columna en inorden. O(n).
+     *
+     * @param etiqueta texto a mostrar en cada nodo (p. ej. el apellido).
+     */
+    public PosicionNodo[] dibujar(Function<T, String> etiqueta) {
+        PosicionNodo[] salida = new PosicionNodo[tamano];
+        ubicar(raiz, 0, -1, salida, new int[1], new int[1], etiqueta);
+        return salida;
+    }
+
+    private void ubicar(Nodo n, int nivel, int padre, PosicionNodo[] salida,
+                        int[] indice, int[] columna, Function<T, String> etiqueta) {
+        if (n == null) {
+            return;
+        }
+        int mio = indice[0]++;
+        ubicar(n.izquierdo, nivel + 1, mio, salida, indice, columna, etiqueta);
+        salida[mio] = new PosicionNodo(etiqueta.apply(n.valor), null, columna[0]++, nivel, padre);
+        ubicar(n.derecho, nivel + 1, mio, salida, indice, columna, etiqueta);
     }
 }

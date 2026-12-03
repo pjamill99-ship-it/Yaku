@@ -24,7 +24,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.SVGPath;
 
-import java.util.List;
 import java.util.Optional;
 
 /**
@@ -263,7 +262,7 @@ public class EstudiantesVista extends VBox {
 
     private void refrescar() {
         String texto = busqueda.getText();
-        List<Estudiante> lista = (texto == null || texto.isBlank())
+        Estudiante[] lista = (texto == null || texto.isBlank())
                 ? servicio.listarTodos()          // recorrido in-orden del BST
                 : servicio.buscarPorNombre(texto);  // busqueda por prefijo del BST
 
@@ -271,7 +270,7 @@ public class EstudiantesVista extends VBox {
         for (Estudiante e : lista) {
             cuerpo.getChildren().add(construirFila(e));
         }
-        if (lista.isEmpty()) {
+        if (lista.length == 0) {
             Label vacio = new Label("No hay estudiantes para mostrar.");
             vacio.getStyleClass().add("muted");
             HBox fila = filaBase("grid-row");
@@ -285,7 +284,7 @@ public class EstudiantesVista extends VBox {
         VBox.setVgrow(relleno, Priority.ALWAYS);
         cuerpo.getChildren().add(relleno);
 
-        int total = servicio.listarTodos().size();
+        int total = servicio.cantidad();
         subtitulo.setText("Alta, búsqueda y edición · " + total + " registrados");
     }
 

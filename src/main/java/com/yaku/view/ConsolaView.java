@@ -14,7 +14,6 @@ import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
 import com.yaku.service.SuscripcionService;
 
-import java.util.List;
 import java.util.Scanner;
 
 public class ConsolaView {
@@ -140,12 +139,14 @@ public class ConsolaView {
             return;
         }
         try {
-            List<Estudiante> resultados = estudianteService.buscarPorNombre(texto);
-            if (resultados.isEmpty()) {
+            Estudiante[] resultados = estudianteService.buscarPorNombre(texto);
+            if (resultados.length == 0) {
                 System.out.println("No se encontraron estudiantes que coincidan con: " + texto);
             } else {
-                resultados.forEach(System.out::println);
-                System.out.println("Total: " + resultados.size() + " coincidencia(s).");
+                for (Estudiante e : resultados) {
+                    System.out.println(e);
+                }
+                System.out.println("Total: " + resultados.length + " coincidencia(s).");
             }
         } catch (RepositorioException ex) {
             System.out.println("Error al buscar estudiante: " + ex.getMessage());
@@ -155,12 +156,14 @@ public class ConsolaView {
     private void listarEstudiantes() {
         System.out.println("--- Lista de estudiantes ---");
         try {
-            List<Estudiante> lista = estudianteService.listarTodos();
-            if (lista.isEmpty()) {
+            Estudiante[] lista = estudianteService.listarTodos();
+            if (lista.length == 0) {
                 System.out.println("No hay estudiantes registrados.");
             } else {
-                lista.forEach(System.out::println);
-                System.out.println("Total: " + lista.size() + " estudiante(s).");
+                for (Estudiante e : lista) {
+                    System.out.println(e);
+                }
+                System.out.println("Total: " + lista.length + " estudiante(s).");
             }
         } catch (RepositorioException ex) {
             System.out.println("Error al listar estudiantes: " + ex.getMessage());
