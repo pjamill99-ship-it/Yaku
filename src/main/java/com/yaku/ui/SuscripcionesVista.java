@@ -89,6 +89,15 @@ public class SuscripcionesVista extends VBox {
         Region esp = new Region();
         HBox.setHgrow(esp, Priority.ALWAYS);
 
+        // Busqueda por N.º de suscripcion: se resuelve en el arbol AVL del servicio.
+        TextField campoId = new TextField();
+        campoId.setPromptText("N.º suscripción");
+        campoId.setPrefWidth(130);
+        Button buscarId = new Button("Buscar");
+        buscarId.getStyleClass().add("btn-secondary");
+        buscarId.setOnAction(e -> buscarPorId(campoId.getText()));
+        campoId.setOnAction(e -> buscarPorId(campoId.getText()));
+
         Button gestionar = new Button("Gestionar catálogo");
         gestionar.getStyleClass().add("btn-secondary");
         gestionar.setOnAction(e -> gestionarCatalogo());
@@ -97,7 +106,7 @@ public class SuscripcionesVista extends VBox {
         abonar.getStyleClass().add("btn-primary");
         abonar.setOnAction(e -> abonarClases(null));
 
-        HBox fila = new HBox(10, textos, esp, gestionar, abonar);
+        HBox fila = new HBox(10, textos, esp, campoId, buscarId, gestionar, abonar);
         fila.setAlignment(Pos.BOTTOM_LEFT);
         return fila;
     }
@@ -290,6 +299,31 @@ public class SuscripcionesVista extends VBox {
         }
         suscripciones.abonar(alumno.getId(), clases);
         refrescar();
+    }
+
+    /** Muestra la suscripcion con ese id, buscandola en el AVL (O(log n)). */
+    private void buscarPorId(String texto) {
+        int id;
+        try {
+            id = Integer.parseInt(texto.trim());
+        } catch (NumberFormatException ex) {
+            error("Dato inválido", "Ingresa el número (id) de la suscripción.");
+            return;
+        }
+        Suscripcion s = suscripciones.buscarPorId(id);
+        if (s == null) {
+            info("Búsqueda en el árbol AVL", "No existe la suscripción N.º " + id + ".");
+            return;
+        }
+        Estudiante e = estudiantes.buscarPorId(s.getEstudianteId());
+        String alumno = e == null ? s.getEstudianteId()
+                : e.getNombre() + " " + e.getApellido() + " (" + e.getId() + ")";
+        info("Suscripción N.º " + id,
+                "Alumno: " + alumno
+                        + "\nEstado: " + s.getEstado()
+                        + "\nClases restantes: " + s.getClasesRestantes()
+                        + "\nInicio: " + s.getFechaInicio().format(FMT_FECHA)
+                        + "\n\n(Encontrada en el índice AVL por id.)");
     }
 
     // ---- Gestion del catalogo (arreglo CatalogoPaquetes) -------------------

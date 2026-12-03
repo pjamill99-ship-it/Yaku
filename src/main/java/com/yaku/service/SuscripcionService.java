@@ -1,5 +1,6 @@
 package com.yaku.service;
 
+import com.yaku.estructuras.ArbolAVLSuscripciones;
 import com.yaku.estructuras.CatalogoPaquetes;
 import com.yaku.estructuras.ColaPrioridadRenovaciones;
 import com.yaku.model.EstadoSuscripcion;
@@ -8,7 +9,6 @@ import com.yaku.model.Suscripcion;
 import com.yaku.repository.ISuscripcionRepository;
 
 import java.time.LocalDate;
-import java.util.List;
 
 /**
  * Reglas de negocio de las suscripciones (saldo de clases prepagadas).
@@ -16,6 +16,11 @@ import java.util.List;
  * Cada estudiante tiene un unico saldo. Las clases se abonan por paquetes y se
  * acumulan; no vencen. Esta clase no sabe si los datos van a base de datos o a
  * memoria —depende solo de {@link ISuscripcionRepository}— y nunca imprime.
+ *
+ * Al construirse carga todas las suscripciones en un {@link ArbolAVLSuscripciones}
+ * indexado por id (Base de datos → Objetos → AVL). Cada alta, abono, consumo de
+ * clase o cancelacion se persiste y ademas se sincroniza en el AVL; las
+ * consultas por id y los listados se resuelven con el arbol.
  */
 public class SuscripcionService {
 
@@ -31,8 +36,29 @@ public class SuscripcionService {
     /** Catalogo de paquetes (arreglo propio de capacidad fija) que usan todas las vistas. */
     private CatalogoPaquetes catalogo = CatalogoPaquetes.estandar();
 
+    /** Indice en memoria de todas las suscripciones, por id (arbol AVL). */
+    private final ArbolAVLSuscripciones indicePorId = new ArbolAVLSuscripciones();
+
     public SuscripcionService(ISuscripcionRepository repositorio) {
         this.repositorio = repositorio;
+        for (Suscripcion s : repositorio.listarTodas()) {   // transporte desde JDBC
+            indicePorId.insertar(s.getId(), s);
+        }
+    }
+
+    /** Inserta o reemplaza la suscripcion en el AVL tras persistirla. */
+    private void sincronizar(Suscripcion s) {
+        indicePorId.insertar(s.getId(), s);
+    }
+
+    /** Busca una suscripcion por su id en el AVL (O(log n)), o null si no existe. */
+    public Suscripcion buscarPorId(int id) {
+        return indicePorId.buscar(id);
+    }
+
+    /** Indice AVL (solo lectura) para dibujarlo en la vista de estructuras. */
+    public ArbolAVLSuscripciones indicePorId() {
+        return indicePorId;
     }
 
     /**
@@ -43,12 +69,13 @@ public class SuscripcionService {
         Suscripcion s = repositorio.buscarPorEstudiante(estudianteId);
         if (s == null) {
             s = new Suscripcion(0, estudianteId, clases, LocalDate.now(), EstadoSuscripcion.ACTIVA);
-            repositorio.guardar(s);
+            repositorio.guardar(s);          // asigna el id generado
         } else {
             s.setClasesRestantes(s.getClasesRestantes() + clases);
             cambiarEstado(s, EstadoSuscripcion.ACTIVA);
             repositorio.actualizar(s);
         }
+        sincronizar(s);
         return s;
     }
 
@@ -84,9 +111,9 @@ public class SuscripcionService {
         return repositorio.buscarPorEstudiante(estudianteId);
     }
 
-    /** Todas las suscripciones existentes (cualquier estado). */
-    public List<Suscripcion> listarTodas() {
-        return repositorio.listarTodas();
+    /** Todas las suscripciones (cualquier estado), ordenadas por id: inorden del AVL. */
+    public Suscripcion[] listarTodas() {
+        return indicePorId.valoresEnOrden();
     }
 
     /** Suscripcion ACTIVA con clases disponibles, o null. */
@@ -107,6 +134,7 @@ public class SuscripcionService {
             cambiarEstado(activa, EstadoSuscripcion.AGOTADA);
         }
         repositorio.actualizar(activa);
+        sincronizar(activa);
         return agotada;
     }
 
@@ -120,7 +148,7 @@ public class SuscripcionService {
      */
     public ColaPrioridadRenovaciones listarConSaldoBajo() {
         ColaPrioridadRenovaciones cola = new ColaPrioridadRenovaciones();
-        for (Suscripcion s : repositorio.listarTodas()) {
+        for (Suscripcion s : indicePorId.valoresEnOrden()) {
             if (s.getEstado() != EstadoSuscripcion.CANCELADA
                     && s.getClasesRestantes() <= UMBRAL_SALDO_BAJO) {
                 cola.encolar(s);
@@ -141,6 +169,7 @@ public class SuscripcionService {
         cambiarEstado(s, EstadoSuscripcion.CANCELADA);
         s.setClasesRestantes(0);
         repositorio.actualizar(s);
+        sincronizar(s);
         return ResultadoCancelacion.CANCELADA;
     }
 

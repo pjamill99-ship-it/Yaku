@@ -1,5 +1,6 @@
 package com.yaku.ui;
 
+import com.yaku.estructuras.ArbolAVLSuscripciones;
 import com.yaku.estructuras.ArbolBinarioBusqueda;
 import com.yaku.estructuras.ArbolProgramas;
 import com.yaku.model.EstadoSuscripcion;
@@ -32,6 +33,9 @@ import javafx.scene.layout.VBox;
  * <ul>
  *   <li>Arbol binario de programas y niveles ({@link ArbolProgramas}).</li>
  *   <li>Arbol binario de busqueda de estudiantes ({@link ArbolBinarioBusqueda}).</li>
+ *   <li>Demo del arbol AVL ({@link ArbolAVLSuscripciones}) con el factor de
+ *       equilibrio de cada nodo y el registro de rotaciones, y el indice AVL
+ *       real de suscripciones.</li>
  *   <li>Grafo dirigido de estados de suscripcion (adyacencia y BFS).</li>
  * </ul>
  */
@@ -47,6 +51,14 @@ public class EstructurasVista extends VBox {
     private final Label salidaProgramas = new Label();
     private String resaltadoPrograma;
 
+    // --- Demo AVL
+    private final ArbolAVLSuscripciones avlDemo = new ArbolAVLSuscripciones();
+    private final StackPane lienzoAvl = new StackPane();
+    private final Label datosAvl = new Label();
+    private final Label salidaAvl = new Label();
+    private final Label logAvl = new Label();
+    private String resaltadoAvl;
+
     public EstructurasVista(ProgramaService programas, SuscripcionService suscripciones,
                             EstudianteService estudiantes) {
         this.programas = programas;
@@ -61,7 +73,8 @@ public class EstructurasVista extends VBox {
         VBox encabezado = new VBox(5, titulo, sub);
         VBox.setMargin(encabezado, new Insets(0, 0, 2, 0));
 
-        getChildren().addAll(encabezado, seccionProgramas(), seccionAbb(), seccionGrafo());
+        getChildren().addAll(encabezado, seccionProgramas(), seccionAbb(), seccionAvlDemo(),
+                seccionAvlReal(), seccionGrafo());
     }
 
     // ---- Utilidades de maquetacion compartidas por las secciones -----------
@@ -266,6 +279,189 @@ public class EstructurasVista extends VBox {
             r[i] = arr[i].getApellido() + " " + arr[i].getNombre() + " (" + arr[i].getId() + ")";
         }
         return r;
+    }
+
+    // ---- Demo AVL ----------------------------------------------------------
+
+    private VBox seccionAvlDemo() {
+        Label ayuda = new Label("Escribe una secuencia de claves separadas por comas y pulsa Insertar o "
+                + "Eliminar. Cada nodo muestra su factor de equilibrio FE = h(izq) − h(der); el registro "
+                + "lista las rotaciones aplicadas para mantener |FE| ≤ 1.");
+        ayuda.getStyleClass().add("muted");
+        ayuda.setWrapText(true);
+
+        TextField secuencia = new TextField("10,20,30,40,50");
+        secuencia.setPrefWidth(260);
+        Button insertar = boton("Insertar", true);
+        Button eliminar = boton("Eliminar", false);
+        Button buscar = boton("Buscar", false);
+        Button limpiar = boton("Limpiar", false);
+        insertar.setOnAction(e -> operarAvl(secuencia.getText(), true));
+        eliminar.setOnAction(e -> operarAvl(secuencia.getText(), false));
+        buscar.setOnAction(e -> buscarAvl(secuencia.getText()));
+        limpiar.setOnAction(e -> {
+            avlDemo.limpiar();
+            avlDemo.limpiarLog();
+            resaltadoAvl = null;
+            salidaAvl.setText("Árbol vaciado.");
+            dibujarAvl();
+        });
+        HBox filaOps = new HBox(8, secuencia, insertar, eliminar, buscar, limpiar);
+        filaOps.setAlignment(Pos.CENTER_LEFT);
+
+        // Secuencias de ejemplo para cada caso de rotacion.
+        HBox ejemplos = new HBox(8, new Label("Ejemplos:"),
+                ejemploAvl("Ascendente (RR)", "10,20,30,40,50", secuencia),
+                ejemploAvl("Descendente (LL)", "50,40,30", secuencia),
+                ejemploAvl("Caso LR", "30,10,20", secuencia),
+                ejemploAvl("Caso RL", "10,30,20", secuencia));
+        ejemplos.setAlignment(Pos.CENTER_LEFT);
+
+        Button in = boton("Inorden", false);
+        Button pre = boton("Preorden", false);
+        Button post = boton("Postorden", false);
+        in.setOnAction(e -> salidaAvl.setText("Inorden (ordenado):  " + unir(texto(avlDemo.inorden()))));
+        pre.setOnAction(e -> salidaAvl.setText("Preorden:  " + unir(texto(avlDemo.preorden()))));
+        post.setOnAction(e -> salidaAvl.setText("Postorden:  " + unir(texto(avlDemo.postorden()))));
+
+        salidaAvl.getStyleClass().add("salida-recorrido");
+        salidaAvl.setMaxWidth(Double.MAX_VALUE);
+        salidaAvl.setText("Inserta una secuencia para empezar.");
+        logAvl.getStyleClass().add("salida-recorrido");
+        logAvl.setMaxWidth(Double.MAX_VALUE);
+        Label tituloLog = new Label("Registro de rotaciones");
+        tituloLog.getStyleClass().add("section-label");
+
+        lienzoAvl.setAlignment(Pos.CENTER_LEFT);
+        dibujarAvl();
+
+        VBox panel = new VBox(12,
+                cabecera("Demo AVL", "Árbol AVL · ArbolAVLSuscripciones", datosAvl),
+                ayuda, filaOps, ejemplos, desplazable(lienzoAvl), new HBox(8, in, pre, post), salidaAvl,
+                tituloLog, logAvl);
+        panel.getStyleClass().add("panel");
+        return panel;
+    }
+
+    private Button ejemploAvl(String texto, String valores, TextField destino) {
+        Button b = TablaGrid.botonPill(texto, false);
+        b.setOnAction(e -> {
+            avlDemo.limpiar();
+            avlDemo.limpiarLog();
+            destino.setText(valores);
+            operarAvl(valores, true);
+        });
+        return b;
+    }
+
+    /** Inserta o elimina, en orden, cada clave de la secuencia. */
+    private void operarAvl(String texto, boolean insertar) {
+        int[] claves = parsearClaves(texto);
+        if (claves == null) {
+            return;
+        }
+        int antes = avlDemo.logRotaciones().length;
+        StringBuilder sb = new StringBuilder(insertar ? "Insertadas: " : "Eliminadas: ");
+        for (int c : claves) {
+            if (insertar) {
+                avlDemo.insertar(c, null);
+                sb.append(c).append(' ');
+            } else if (avlDemo.eliminar(c)) {
+                sb.append(c).append(' ');
+            } else {
+                sb.append("(").append(c).append(" no existe) ");
+            }
+        }
+        int nuevas = avlDemo.logRotaciones().length - antes;
+        sb.append("· rotaciones aplicadas: ").append(nuevas);
+        salidaAvl.setText(sb.toString());
+        resaltadoAvl = null;
+        dibujarAvl();
+    }
+
+    private void buscarAvl(String texto) {
+        int[] claves = parsearClaves(texto);
+        if (claves == null || claves.length == 0) {
+            return;
+        }
+        int c = claves[0];
+        if (avlDemo.contiene(c)) {
+            resaltadoAvl = String.valueOf(c);
+            salidaAvl.setText("Buscar " + c + ": encontrado (FE = " + avlDemo.factorEquilibrio(c) + ").");
+        } else {
+            resaltadoAvl = null;
+            salidaAvl.setText("Buscar " + c + ": no existe en el árbol.");
+        }
+        dibujarAvl();
+    }
+
+    /** Convierte "10, 20,30" en {10, 20, 30}; muestra un error y devuelve null si no es valido. */
+    private int[] parsearClaves(String texto) {
+        String[] partes = texto.split(",");
+        int validas = 0;
+        int[] tmp = new int[partes.length];
+        try {
+            for (String p : partes) {
+                if (!p.isBlank()) {
+                    tmp[validas++] = Integer.parseInt(p.trim());
+                }
+            }
+        } catch (NumberFormatException ex) {
+            alerta(Alert.AlertType.ERROR, "Secuencia inválida",
+                    "Escribe números enteros separados por comas, por ejemplo 10,20,30.");
+            return null;
+        }
+        int[] claves = new int[validas];
+        for (int i = 0; i < validas; i++) {
+            claves[i] = tmp[i];
+        }
+        return claves;
+    }
+
+    private void dibujarAvl() {
+        lienzoAvl.getChildren().setAll(DibujoArbol.crear(avlDemo.dibujar(), 50, 58, 68, resaltadoAvl));
+        datosAvl.setText("nodos: " + avlDemo.tamanio() + " · altura: " + avlDemo.altura()
+                + (avlDemo.estaBalanceado() ? " · balanceado ✔" : " · ¡desbalanceado!"));
+        String[] log = avlDemo.logRotaciones();
+        if (log.length == 0) {
+            logAvl.setText("(sin rotaciones)");
+        } else {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < log.length; i++) {
+                sb.append(i == 0 ? "" : "\n").append(i + 1).append(". ").append(log[i]);
+            }
+            logAvl.setText(sb.toString());
+        }
+    }
+
+    private static String[] texto(int[] claves) {
+        String[] r = new String[claves.length];
+        for (int i = 0; i < claves.length; i++) {
+            r[i] = String.valueOf(claves[i]);
+        }
+        return r;
+    }
+
+    // ---- Indice AVL real de suscripciones ----------------------------------
+
+    private VBox seccionAvlReal() {
+        ArbolAVLSuscripciones real = suscripciones.indicePorId();
+        Label datos = new Label("nodos: " + real.tamanio() + " · altura: " + real.altura());
+        Label ayuda = new Label("Índice que usa SuscripcionService: clave = N.º de suscripción. Se carga "
+                + "desde la base de datos al iniciar y se sincroniza al abonar, consumir o cancelar; la "
+                + "búsqueda por N.º de la pestaña Suscripciones lo recorre en O(log n).");
+        ayuda.getStyleClass().add("muted");
+        ayuda.setWrapText(true);
+        StackPane lienzo = new StackPane(DibujoArbol.crear(real.dibujar(), 50, 58, 68, null));
+        lienzo.setAlignment(Pos.CENTER_LEFT);
+        Label inorden = new Label("Inorden:  " + unir(texto(real.inorden())));
+        inorden.getStyleClass().add("salida-recorrido");
+        inorden.setMaxWidth(Double.MAX_VALUE);
+        VBox panel = new VBox(12,
+                cabecera("Índice de suscripciones", "Árbol AVL · datos reales", datos),
+                ayuda, desplazable(lienzo), inorden);
+        panel.getStyleClass().add("panel");
+        return panel;
     }
 
     // ---- Grafo de estados --------------------------------------------------
