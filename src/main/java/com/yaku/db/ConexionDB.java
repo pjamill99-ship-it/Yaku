@@ -15,10 +15,16 @@ import java.sql.Statement;
  * requiere instalar ni configurar ningun servidor: la aplicacion funciona en
  * cualquier equipo y los datos persisten entre ejecuciones. Al conectarse se
  * crea el esquema (schema.sql) si aun no existe.
+ *
+ * La URL puede sustituirse con la propiedad de sistema {@code yaku.db.url}; las
+ * pruebas de integracion la usan para trabajar contra una base en memoria
+ * ({@code jdbc:h2:mem:...}) sin tocar los datos reales.
  */
 public class ConexionDB {
 
-    private static final String URL = "jdbc:h2:./data/yaku;AUTO_SERVER=TRUE";
+    /** Propiedad de sistema que permite cambiar la URL (p. ej. en las pruebas). */
+    public static final String PROPIEDAD_URL = "yaku.db.url";
+    private static final String URL_POR_DEFECTO = "jdbc:h2:./data/yaku;AUTO_SERVER=TRUE";
     private static final String USER = "sa";
     private static final String PASSWORD = "";
 
@@ -26,7 +32,8 @@ public class ConexionDB {
     private Connection conexion;
 
     private ConexionDB() throws SQLException {
-        this.conexion = DriverManager.getConnection(URL, USER, PASSWORD);
+        this.conexion = DriverManager.getConnection(
+                System.getProperty(PROPIEDAD_URL, URL_POR_DEFECTO), USER, PASSWORD);
         inicializarEsquema();
     }
 

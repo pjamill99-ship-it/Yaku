@@ -16,6 +16,7 @@
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <javafx.version>24</javafx.version>
+        <junit.version>5.11.4</junit.version>
     </properties>
 
     <dependencies>
@@ -29,6 +30,13 @@
             <artifactId>javafx-controls</artifactId>
             <version>${javafx.version}</version>
         </dependency>
+        <!-- Pruebas unitarias e integracion (mvn test) -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -40,12 +48,20 @@
                 <configuration>
                     <archive>
                         <manifest>
-                            <mainClass>com.yaku.Main</mainClass>
+                            <!-- El jar abre la GUI. Launcher invoca a com.yaku.ui.AppFX
+                                 (evita el error "faltan componentes de JavaFX" del jar). -->
+                            <mainClass>com.yaku.Launcher</mainClass>
                             <addClasspath>true</addClasspath>
                             <classpathPrefix>libs/</classpathPrefix>
                         </manifest>
                     </archive>
                 </configuration>
+            </plugin>
+            <!-- Ejecuta las pruebas JUnit 5 con: mvn test -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
             </plugin>
             <!-- Ejecuta la app de CONSOLA contra la base H2 real con: mvn exec:java -->
             <!-- Carga datos de demostracion con:            mvn -q compile exec:java@seed -->
