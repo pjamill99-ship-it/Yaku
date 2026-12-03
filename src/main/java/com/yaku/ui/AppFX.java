@@ -5,6 +5,7 @@ import com.yaku.repository.AsistenciaRepositorySQL;
 import com.yaku.repository.CarrilRepositorySQL;
 import com.yaku.repository.EstudianteRepositorySQL;
 import com.yaku.repository.IAsistenciaRepository;
+import com.yaku.repository.ICarrilRepository;
 import com.yaku.repository.IEstudianteRepository;
 import com.yaku.repository.ISuscripcionRepository;
 import com.yaku.repository.SuscripcionRepositorySQL;
@@ -103,10 +104,12 @@ public class AppFX extends Application {
         IEstudianteRepository estudianteRepo = new EstudianteRepositorySQL();
         ISuscripcionRepository suscripcionRepo = new SuscripcionRepositorySQL();
         IAsistenciaRepository asistenciaRepo = new AsistenciaRepositorySQL();
+        ICarrilRepository carrilRepo = new CarrilRepositorySQL();
         suscripcionService = new SuscripcionService(suscripcionRepo);
-        estudianteService = new EstudianteService(estudianteRepo, suscripcionService);
+        estudianteService = new EstudianteService(estudianteRepo, suscripcionService,
+                asistenciaRepo, carrilRepo);
         asistenciaService = new AsistenciaService(asistenciaRepo, suscripcionService);
-        carrilService = new CarrilService(new CarrilRepositorySQL());
+        carrilService = new CarrilService(carrilRepo);
         programaService = new ProgramaService();
         gestorDeshacer = new GestorDeshacer();
         return true;

@@ -336,6 +336,10 @@ public class EstudiantesVista extends VBox {
                 case NO_EXISTE -> error("No encontrado", "El estudiante ya no existe.");
                 case TIENE_SUSCRIPCION_ACTIVA -> error("No se puede eliminar",
                         "El estudiante tiene una suscripcion ACTIVA. Cancelela primero.");
+                case TIENE_REGISTROS_ASOCIADOS -> error("No se puede eliminar",
+                        e.getNombre() + " " + e.getApellido() + " tiene "
+                                + servicio.resumenRegistrosAsociados(e.getId())
+                                + ".\nSe conserva para no perder su historial en la academia.");
                 case ELIMINADO -> {
                     gestor.registrar(new Comando(
                             "Eliminacion de " + e.getId(),

@@ -27,8 +27,11 @@ public class Main {
         ISuscripcionRepository suscripcionRepo = new SuscripcionRepositorySQL();
         IAsistenciaRepository asistenciaRepo = new AsistenciaRepositorySQL();
 
+        ICarrilRepository carrilRepo = new CarrilRepositorySQL();
+
         SuscripcionService suscripcionService = new SuscripcionService(suscripcionRepo);
-        EstudianteService estudianteService = new EstudianteService(estudianteRepo, suscripcionService);
+        EstudianteService estudianteService = new EstudianteService(estudianteRepo, suscripcionService,
+                asistenciaRepo, carrilRepo);
         AsistenciaService asistenciaService = new AsistenciaService(asistenciaRepo, suscripcionService);
 
         // Historial de "deshacer" (pila de comandos), compartido por la vista.

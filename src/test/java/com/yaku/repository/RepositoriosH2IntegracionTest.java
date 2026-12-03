@@ -1,0 +1,180 @@
+package com.yaku.repository;
+
+import com.yaku.db.ConexionDB;
+import com.yaku.estructuras.ListaDobleHistorial;
+import com.yaku.estructuras.ListaEnlazadaAsistencias;
+import com.yaku.model.AsignacionCarril;
+import com.yaku.model.EstadoSuscripcion;
+import com.yaku.model.Estudiante;
+import com.yaku.model.RegistroAsistencia;
+import com.yaku.model.Suscripcion;
+import com.yaku.service.AsistenciaService;
+import com.yaku.service.CarrilService;
+import com.yaku.service.Comando;
+import com.yaku.service.EstudianteService;
+import com.yaku.service.GestorDeshacer;
+import com.yaku.service.SuscripcionService;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.LocalTime;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Prueba de integracion: repositorios JDBC y servicios contra una base H2 EN
+ * MEMORIA (jdbc:h2:mem:), creada con el mismo schema.sql de la aplicacion.
+ * No toca la base real de ./data.
+ */
+@DisplayName("Integracion · Repositorios JDBC y servicios sobre H2 en memoria")
+class RepositoriosH2IntegracionTest {
+
+    private final IEstudianteRepository estudiantes = new EstudianteRepositorySQL();
+    private final ISuscripcionRepository suscripciones = new SuscripcionRepositorySQL();
+    private final IAsistenciaRepository asistencias = new AsistenciaRepositorySQL();
+    private final ICarrilRepository carriles = new CarrilRepositorySQL();
+
+    @BeforeAll
+    static void usarBaseEnMemoria() {
+        System.setProperty(ConexionDB.PROPIEDAD_URL, "jdbc:h2:mem:yaku_test;DB_CLOSE_DELAY=-1");
+    }
+
+    @BeforeEach
+    void limpiar() throws Exception {
+        try (Statement st = ConexionDB.getInstancia().getConexion().createStatement()) {
+            st.execute("DELETE FROM carriles");
+            st.execute("DELETE FROM asistencias");
+            st.execute("DELETE FROM suscripciones");
+            st.execute("DELETE FROM estudiantes");
+        }
+        estudiantes.guardar(new Estudiante("EST001", "Mateo", "Quispe", "900"));
+        estudiantes.guardar(new Estudiante("EST002", "Valentina", "Rojas", "901"));
+    }
+
+    @Test
+    @DisplayName("CRUD de estudiantes (JDBC) || guardar 2, actualizar EST002, buscar EST999, eliminar EST001 || datos persistidos, null, ultimo id EST002")
+    void crudEstudiantes() throws Exception {
+        assertTrue(ConexionDB.getInstancia().getConexion().getMetaData().getURL().startsWith("jdbc:h2:mem:"));
+        assertEquals(2, estudiantes.listarTodos().size());
+        estudiantes.actualizar(new Estudiante("EST002", "Valentina", "Rojas Paz", "999"));
+        assertEquals("Rojas Paz", estudiantes.buscarPorId("EST002").getApellido());
+        assertNull(estudiantes.buscarPorId("EST999"));
+        assertEquals("EST002", estudiantes.obtenerUltimoId());
+        estudiantes.eliminar("EST001");
+        assertNull(estudiantes.buscarPorId("EST001"));
+    }
+
+    @Test
+    @DisplayName("Suscripciones y asistencias (JDBC) || guardar suscripcion y 3 asistencias de EST001 || id generado, listarPorFecha por id, listarPorEstudiante por fecha/hora, contar = 3")
+    void suscripcionesYAsistencias() {
+        Suscripcion s = new Suscripcion(0, "EST001", 5, LocalDate.of(2026, 12, 1), EstadoSuscripcion.ACTIVA);
+        suscripciones.guardar(s);
+        assertTrue(s.getId() > 0);
+        s.setClasesRestantes(4);
+        suscripciones.actualizar(s);
+        assertEquals(4, suscripciones.buscarPorEstudiante("EST001").getClasesRestantes());
+
+        LocalDate hoy = LocalDate.of(2026, 12, 3);
+        asistencias.guardar(new RegistroAsistencia(0, "EST001", hoy, LocalTime.of(10, 0)));
+        asistencias.guardar(new RegistroAsistencia(0, "EST001", hoy, LocalTime.of(8, 0)));
+        asistencias.guardar(new RegistroAsistencia(0, "EST001", hoy.minusDays(1), LocalTime.of(9, 0)));
+        assertEquals(2, asistencias.listarPorFecha(hoy).size());
+        assertEquals(LocalTime.of(10, 0), asistencias.listarPorFecha(hoy).get(0).getHora()); // por id
+        assertEquals(hoy.minusDays(1), asistencias.listarPorEstudiante("EST001").get(0).getFecha());
+        assertEquals(3, asistencias.contarPorEstudiante("EST001"));
+        assertEquals(0, asistencias.contarPorEstudiante("EST002"));
+    }
+
+    @Test
+    @DisplayName("Tabla carriles (PK y FK) || reservar (0,0) dos veces y para EST999 || la 2.a reserva y la de alumno inexistente lanzan RepositorioException")
+    void carrilesPkFk() {
+        carriles.guardar(new AsignacionCarril(0, 0, "EST001"));
+        assertThrows(RepositorioException.class, () -> carriles.guardar(new AsignacionCarril(0, 0, "EST002")));
+        assertThrows(RepositorioException.class, () -> carriles.guardar(new AsignacionCarril(1, 1, "EST999")));
+        assertEquals(1, carriles.contarPorEstudiante("EST001"));
+        carriles.eliminar(0, 0);
+        assertEquals(0, carriles.listarTodas().size());
+    }
+
+    @Test
+    @DisplayName("Bug FK al eliminar estudiante || eliminar alumno con suscripcion CANCELADA / con asistencias / con carril / sin nada || TIENE_REGISTROS_ASOCIADOS x3 (sin excepcion) y ELIMINADO")
+    void eliminarBloqueaPorRegistros() {
+        SuscripcionService ss = new SuscripcionService(suscripciones);
+        EstudianteService es = new EstudianteService(estudiantes, ss, asistencias, carriles);
+
+        ss.abonar("EST001", 2);
+        ss.cancelar("EST001");
+        assertEquals(EstudianteService.ResultadoEliminacion.TIENE_REGISTROS_ASOCIADOS, es.eliminar("EST001"));
+        assertTrue(es.resumenRegistrosAsociados("EST001").contains("CANCELADA"));
+
+        Estudiante e3 = es.registrar("Diego", "Fernández", "902");
+        asistencias.guardar(new RegistroAsistencia(0, e3.getId(), LocalDate.now(), LocalTime.of(9, 0)));
+        assertEquals(EstudianteService.ResultadoEliminacion.TIENE_REGISTROS_ASOCIADOS, es.eliminar(e3.getId()));
+
+        Estudiante e4 = es.registrar("Camila", "Torres", "903");
+        carriles.guardar(new AsignacionCarril(2, 3, e4.getId()));
+        assertEquals(EstudianteService.ResultadoEliminacion.TIENE_REGISTROS_ASOCIADOS, es.eliminar(e4.getId()));
+
+        assertEquals(EstudianteService.ResultadoEliminacion.ELIMINADO, es.eliminar("EST002"));
+        assertEquals(EstudianteService.ResultadoEliminacion.NO_EXISTE, es.eliminar("EST002"));
+    }
+
+    @Test
+    @DisplayName("Deshacer con PilaAcciones || eliminar EST002 y deshacer; registrar EST003 con suscripcion y deshacer || EST002 restaurado; el 2.o deshacer falla y la accion sigue en la pila")
+    void deshacer() {
+        SuscripcionService ss = new SuscripcionService(suscripciones);
+        EstudianteService es = new EstudianteService(estudiantes, ss, asistencias, carriles);
+        GestorDeshacer gestor = new GestorDeshacer();
+
+        Estudiante e2 = es.buscarPorId("EST002");
+        assertEquals(EstudianteService.ResultadoEliminacion.ELIMINADO, es.eliminar("EST002"));
+        gestor.registrar(new Comando("Eliminacion de EST002", () -> es.restaurar(e2)));
+        gestor.deshacer();
+        assertNotNull(es.buscarPorId("EST002"));
+        assertEquals(2, es.listarTodos().length);
+
+        Estudiante nuevo = es.registrar("Luciana", "Castro", "904");
+        gestor.registrar(new Comando("Registro de " + nuevo.getId(), () -> es.descartar(nuevo)));
+        ss.abonar(nuevo.getId(), 12);
+        assertThrows(IllegalStateException.class, gestor::deshacer);
+        assertEquals(1, gestor.cantidad());                  // no se perdio la accion
+        assertNotNull(es.buscarPorId(nuevo.getId()));
+    }
+
+    @Test
+    @DisplayName("Servicios con estructuras (AVL, colas, listas, matriz) || abonar, cancelar, llegada + atencion en recepcion, reservar carril || AVL sincronizado, clase descontada, lista del dia e historial con 1 registro, matriz recargada")
+    void serviciosConEstructuras() {
+        SuscripcionService ss = new SuscripcionService(suscripciones);
+        AsistenciaService as = new AsistenciaService(asistencias, ss);
+
+        Suscripcion s = ss.abonar("EST001", 3);
+        assertSame(EstadoSuscripcion.ACTIVA, ss.buscarPorId(s.getId()).getEstado());   // AVL
+        ss.abonar("EST002", 1);
+        assertEquals(1, ss.listarConSaldoBajo().frente().getClasesRestantes());
+
+        assertEquals(AsistenciaService.ResultadoLlegada.EN_COLA, as.llegaAlumno("EST001"));
+        assertEquals(AsistenciaService.ResultadoLlegada.YA_EN_COLA, as.llegaAlumno("EST001"));
+        AsistenciaService.Atencion at = as.atenderSiguiente();
+        assertEquals(AsistenciaService.Resultado.REGISTRADA, at.registro().resultado());
+        assertEquals(2, ss.buscarPorId(s.getId()).getClasesRestantes());
+        assertNull(as.atenderSiguiente());
+
+        ListaEnlazadaAsistencias delDia = as.listarDelDia();
+        assertEquals(1, delDia.obtenerTamanio());
+        ListaDobleHistorial h = as.historialDe("EST001");
+        assertEquals(1, h.tamanio());
+
+        ss.cancelar("EST002");
+        assertSame(EstadoSuscripcion.CANCELADA, ss.obtenerSuscripcion("EST002").getEstado());
+        assertEquals(EstadoSuscripcion.CANCELADA, ss.listarTodas()[1].getEstado());
+
+        CarrilService cs = new CarrilService(carriles);
+        assertEquals(CarrilService.ResultadoAsignacion.ASIGNADO, cs.asignar(4, 1, "EST001"));
+        assertEquals(CarrilService.ResultadoAsignacion.OCUPADO, cs.asignar(4, 1, "EST002"));
+        assertEquals("EST001", new CarrilService(carriles).matriz().consultar(4, 1));   // desde la BD
+    }
+}

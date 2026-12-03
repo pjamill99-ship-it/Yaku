@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS asistencias (
 );
 
 -- Horario semanal de carriles (matriz 6 dias x 4 turnos). Cada fila es una
--- celda ocupada de la matriz; las celdas libres no se guardan.
+-- celda ocupada de la matriz (las celdas libres no se guardan).
 CREATE TABLE IF NOT EXISTS carriles (
     dia INT NOT NULL,
     turno INT NOT NULL,

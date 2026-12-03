@@ -2,6 +2,9 @@ package com.yaku.service;
 
 import com.yaku.estructuras.ArbolBinarioBusqueda;
 import com.yaku.model.Estudiante;
+import com.yaku.model.Suscripcion;
+import com.yaku.repository.IAsistenciaRepository;
+import com.yaku.repository.ICarrilRepository;
 import com.yaku.repository.IEstudianteRepository;
 
 import java.text.Normalizer;
@@ -20,19 +23,32 @@ import java.text.Normalizer;
  */
 public class EstudianteService {
 
-    /** Desenlaces posibles de una eliminacion; el texto lo pone la vista. */
-    public enum ResultadoEliminacion { ELIMINADO, NO_EXISTE, TIENE_SUSCRIPCION_ACTIVA }
+    /**
+     * Desenlaces posibles de una eliminacion; el texto lo pone la vista.
+     * {@code TIENE_REGISTROS_ASOCIADOS}: el alumno tiene historial (suscripcion
+     * agotada o cancelada, asistencias o carriles reservados) que lo referencia
+     * por clave foranea; se bloquea para no perder ese historial.
+     */
+    public enum ResultadoEliminacion {
+        ELIMINADO, NO_EXISTE, TIENE_SUSCRIPCION_ACTIVA, TIENE_REGISTROS_ASOCIADOS
+    }
 
     private final IEstudianteRepository repositorio;
     private final SuscripcionService suscripcionService;
+    private final IAsistenciaRepository asistenciaRepositorio;
+    private final ICarrilRepository carrilRepositorio;
 
     /** Indice ordenado por "apellido nombre id" para busqueda y listado. */
     private final ArbolBinarioBusqueda<Estudiante> indicePorNombre =
             new ArbolBinarioBusqueda<>(EstudianteService::claveNombre, Estudiante[]::new);
 
-    public EstudianteService(IEstudianteRepository repositorio, SuscripcionService suscripcionService) {
+    public EstudianteService(IEstudianteRepository repositorio, SuscripcionService suscripcionService,
+                             IAsistenciaRepository asistenciaRepositorio,
+                             ICarrilRepository carrilRepositorio) {
         this.repositorio = repositorio;
         this.suscripcionService = suscripcionService;
+        this.asistenciaRepositorio = asistenciaRepositorio;
+        this.carrilRepositorio = carrilRepositorio;
         // Se carga el indice con lo que ya exista en el repositorio.
         for (Estudiante e : repositorio.listarTodos()) {
             indicePorNombre.insertar(e);
@@ -64,7 +80,14 @@ public class EstudianteService {
         return actual;
     }
 
-    /** Elimina un estudiante, salvo que tenga una suscripcion activa con clases disponibles. */
+    /**
+     * Elimina un estudiante solo si nada lo referencia en la base de datos.
+     *
+     * Antes se intentaba el DELETE con cualquier suscripcion que no fuera
+     * ACTIVA y fallaba por la clave foranea (suscripciones, asistencias y
+     * carriles apuntan a estudiantes). Ahora se verifica primero y se devuelve
+     * un resultado claro para la vista.
+     */
     public ResultadoEliminacion eliminar(String id) {
         Estudiante actual = repositorio.buscarPorId(id);
         if (actual == null) {
@@ -72,6 +95,9 @@ public class EstudianteService {
         }
         if (suscripcionService.obtenerActiva(id) != null) {
             return ResultadoEliminacion.TIENE_SUSCRIPCION_ACTIVA;
+        }
+        if (tieneRegistrosAsociados(id)) {
+            return ResultadoEliminacion.TIENE_REGISTROS_ASOCIADOS;
         }
         repositorio.eliminar(id);
         indicePorNombre.eliminar(claveNombre(actual));
@@ -103,8 +129,49 @@ public class EstudianteService {
      * en el que el estudiante no existia).
      */
     public void descartar(Estudiante e) {
+        if (tieneRegistrosAsociados(e.getId())) {
+            throw new IllegalStateException("No se puede deshacer el registro de " + e.getId()
+                    + ": el alumno ya tiene " + resumenRegistrosAsociados(e.getId())
+                    + ". La acción se mantiene en el historial.");
+        }
         repositorio.eliminar(e.getId());
         indicePorNombre.eliminar(claveNombre(e));
+    }
+
+    /** true si el alumno tiene suscripcion (en cualquier estado), asistencias o carriles. */
+    public boolean tieneRegistrosAsociados(String id) {
+        return suscripcionService.obtenerSuscripcion(id) != null
+                || asistenciaRepositorio.contarPorEstudiante(id) > 0
+                || carrilRepositorio.contarPorEstudiante(id) > 0;
+    }
+
+    /**
+     * Texto con lo que referencia al alumno, p. ej.
+     * "una suscripción CANCELADA, 3 asistencia(s) y 1 carril(es) reservado(s)".
+     */
+    public String resumenRegistrosAsociados(String id) {
+        Suscripcion s = suscripcionService.obtenerSuscripcion(id);
+        int asistencias = asistenciaRepositorio.contarPorEstudiante(id);
+        int carriles = carrilRepositorio.contarPorEstudiante(id);
+        String[] partes = new String[3];
+        int n = 0;
+        if (s != null) {
+            partes[n++] = "una suscripción " + s.getEstado();
+        }
+        if (asistencias > 0) {
+            partes[n++] = asistencias + " asistencia(s)";
+        }
+        if (carriles > 0) {
+            partes[n++] = carriles + " carril(es) reservado(s)";
+        }
+        if (n == 0) {
+            return "ningún registro asociado";
+        }
+        StringBuilder sb = new StringBuilder(partes[0]);
+        for (int i = 1; i < n; i++) {
+            sb.append(i == n - 1 ? " y " : ", ").append(partes[i]);
+        }
+        return sb.toString();
     }
 
     /**

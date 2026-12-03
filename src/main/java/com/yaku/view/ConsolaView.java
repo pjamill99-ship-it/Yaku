@@ -210,6 +210,8 @@ public class ConsolaView {
             switch (estudianteService.eliminar(id)) {
                 case NO_EXISTE -> System.out.println("No se encontro ningun estudiante con ID: " + id);
                 case TIENE_SUSCRIPCION_ACTIVA -> System.out.println("No se puede eliminar: el estudiante tiene una suscripcion ACTIVA. Cancelela primero.");
+                case TIENE_REGISTROS_ASOCIADOS -> System.out.println("No se puede eliminar: el estudiante tiene "
+                        + estudianteService.resumenRegistrosAsociados(id) + ". Se conserva su historial.");
                 case ELIMINADO -> {
                     System.out.println("Estudiante eliminado correctamente.");
                     gestorDeshacer.registrar(new Comando(
@@ -231,7 +233,7 @@ public class ConsolaView {
         try {
             Comando deshecho = gestorDeshacer.deshacer();
             System.out.println("Accion deshecha: " + deshecho.descripcion());
-        } catch (RepositorioException e) {
+        } catch (RepositorioException | IllegalStateException e) {
             System.out.println("No se pudo deshacer la accion: " + e.getMessage());
         }
     }
