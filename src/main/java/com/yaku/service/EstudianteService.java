@@ -8,6 +8,7 @@ import com.yaku.repository.ICarrilRepository;
 import com.yaku.repository.IEstudianteRepository;
 
 import java.text.Normalizer;
+import java.util.List;
 
 /**
  * Reglas de negocio de los estudiantes.
@@ -49,10 +50,24 @@ public class EstudianteService {
         this.suscripcionService = suscripcionService;
         this.asistenciaRepositorio = asistenciaRepositorio;
         this.carrilRepositorio = carrilRepositorio;
-        // Se carga el indice con lo que ya exista en el repositorio.
-        for (Estudiante e : repositorio.listarTodos()) {
-            indicePorNombre.insertar(e);
+        // Se carga el indice con lo que ya exista en el repositorio. El
+        // repositorio los entrega ORDENADOS por apellido: insertarlos en ese
+        // orden degeneraria el ABB en una lista (altura n). Por eso se inserta
+        // primero la mediana y luego, recursivamente, las medianas de cada
+        // mitad, lo que deja el arbol equilibrado (altura ~ log2 n).
+        List<Estudiante> ordenados = repositorio.listarTodos();   // transporte JDBC
+        insertarMedianas(ordenados, 0, ordenados.size() - 1);
+    }
+
+    /** Inserta la mediana de [ini, fin] y luego las de cada mitad. O(n log n). */
+    private void insertarMedianas(List<Estudiante> ordenados, int ini, int fin) {
+        if (ini > fin) {
+            return;
         }
+        int medio = (ini + fin) / 2;
+        indicePorNombre.insertar(ordenados.get(medio));
+        insertarMedianas(ordenados, ini, medio - 1);
+        insertarMedianas(ordenados, medio + 1, fin);
     }
 
     /** Registra un estudiante con id autogenerado y lo devuelve ya persistido. */

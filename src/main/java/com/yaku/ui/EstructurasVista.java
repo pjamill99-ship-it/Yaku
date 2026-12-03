@@ -234,7 +234,7 @@ public class EstructurasVista extends VBox {
     private void dibujarProgramas() {
         ArbolProgramas a = programas.arbol();
         lienzoProgramas.getChildren().setAll(
-                DibujoArbol.crear(a.dibujar(), 124, 132, 74, resaltadoPrograma));
+                DibujoArbol.crear(a.dibujar(), 132, 142, 74, resaltadoPrograma));
         datosProgramas.setText("nodos: " + a.tamanio() + " · altura: " + a.altura());
     }
 
@@ -254,7 +254,7 @@ public class EstructurasVista extends VBox {
         ayuda.setWrapText(true);
 
         StackPane lienzo = new StackPane(DibujoArbol.crear(
-                abb.dibujar(e -> e.getApellido()), 104, 112, 70, null));
+                abb.dibujar(e -> e.getApellido()), 104, 114, 70, null));
         lienzo.setAlignment(Pos.CENTER_LEFT);
 
         Label salida = salida();
@@ -419,7 +419,7 @@ public class EstructurasVista extends VBox {
     }
 
     private void dibujarAvl() {
-        lienzoAvl.getChildren().setAll(DibujoArbol.crear(avlDemo.dibujar(), 50, 58, 68, resaltadoAvl));
+        lienzoAvl.getChildren().setAll(DibujoArbol.crear(avlDemo.dibujar(), 46, 92, 64, resaltadoAvl));
         datosAvl.setText("nodos: " + avlDemo.tamanio() + " · altura: " + avlDemo.altura()
                 + (avlDemo.estaBalanceado() ? " · balanceado ✔" : " · ¡desbalanceado!"));
         String[] log = avlDemo.logRotaciones();
@@ -452,7 +452,7 @@ public class EstructurasVista extends VBox {
                 + "búsqueda por N.º de la pestaña Suscripciones lo recorre en O(log n).");
         ayuda.getStyleClass().add("muted");
         ayuda.setWrapText(true);
-        StackPane lienzo = new StackPane(DibujoArbol.crear(real.dibujar(), 50, 58, 68, null));
+        StackPane lienzo = new StackPane(DibujoArbol.crear(real.dibujar(), 46, 92, 64, null));
         lienzo.setAlignment(Pos.CENTER_LEFT);
         Label inorden = new Label("Inorden:  " + unir(texto(real.inorden())));
         inorden.getStyleClass().add("salida-recorrido");
