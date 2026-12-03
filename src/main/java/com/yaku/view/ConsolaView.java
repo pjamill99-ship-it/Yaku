@@ -240,19 +240,19 @@ public class ConsolaView {
                 System.out.println("No se encontro ningun estudiante con ID: " + id);
                 return;
             }
-            List<Paquete> catalogo = Paquete.catalogo();
+            Paquete[] catalogo = suscripcionService.catalogo().recorrer();
             System.out.println("Paquetes disponibles:");
-            for (int i = 0; i < catalogo.size(); i++) {
-                Paquete p = catalogo.get(i);
+            for (int i = 0; i < catalogo.length; i++) {
+                Paquete p = catalogo[i];
                 System.out.printf("  %d. %-13s -> %2d clases (S/ %.2f)%n", i + 1, p.nombre(), p.clases(), p.precio());
             }
-            int opcionCustom = catalogo.size() + 1;
+            int opcionCustom = catalogo.length + 1;
             System.out.printf("  %d. Personalizado    (S/ %.2f por clase)%n", opcionCustom, Paquete.PRECIO_POR_CLASE);
 
             int sel = leerEntero("Paquete");
             Paquete elegido;
-            if (sel >= 1 && sel <= catalogo.size()) {
-                elegido = catalogo.get(sel - 1);
+            if (sel >= 1 && sel <= catalogo.length) {
+                elegido = catalogo[sel - 1];
             } else if (sel == opcionCustom) {
                 int cantidad = leerEntero("Cantidad de clases");
                 if (cantidad <= 0) {
