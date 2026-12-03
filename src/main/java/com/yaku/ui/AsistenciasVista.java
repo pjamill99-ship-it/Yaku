@@ -47,11 +47,11 @@ public class AsistenciasVista extends VBox {
     private final AsistenciaService asistencias;
 
     private final ComboBox<Estudiante> comboAlumno = new ComboBox<>();
-    private final TablaGrid tabla = new TablaGrid(List.of(
+    private final TablaGrid tabla = new TablaGrid(new TablaGrid.Columna[]{
             new TablaGrid.Columna("ALUMNO", 0, false),
             new TablaGrid.Columna("ID", 130, false),
             new TablaGrid.Columna("HORA", 120, false),
-            new TablaGrid.Columna("SALDO TRAS REGISTRO", 180, true)),
+            new TablaGrid.Columna("SALDO TRAS REGISTRO", 180, true)},
             "Aún no hay asistencias registradas hoy.")
             .conCabecera("Registradas hoy");
 
@@ -131,15 +131,15 @@ public class AsistenciasVista extends VBox {
         List<RegistroAsistencia> delDia = new ArrayList<>(asistencias.listarDelDia());
         delDia.sort(Comparator.comparing(RegistroAsistencia::getHora));
 
-        List<List<Node>> filas = new ArrayList<>();
-        for (RegistroAsistencia a : delDia) {
-            filas.add(construirFila(a));
+        Node[][] filas = new Node[delDia.size()][];
+        for (int i = 0; i < filas.length; i++) {
+            filas[i] = construirFila(delDia.get(i));
         }
         tabla.mostrar(filas);
         tabla.setContador(delDia.size() + " en total");
     }
 
-    private List<Node> construirFila(RegistroAsistencia a) {
+    private Node[] construirFila(RegistroAsistencia a) {
         Estudiante e = estudiantes.buscarPorId(a.getEstudianteId());
         String nombreTxt = e != null ? e.getNombre() + " " + e.getApellido() : a.getEstudianteId();
 
@@ -158,7 +158,7 @@ public class AsistenciasVista extends VBox {
         Label saldo = TablaGrid.celda(saldoTxt, null);
         saldo.setStyle("-fx-font-size:13px; -fx-text-fill:#5a6b70;");
 
-        return List.of(nombre, id, hora, saldo);
+        return new Node[]{nombre, id, hora, saldo};
     }
 
     // ---- Accion ------------------------------------------------------------

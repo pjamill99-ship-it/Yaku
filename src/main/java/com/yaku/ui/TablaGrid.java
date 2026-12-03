@@ -13,15 +13,13 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.SVGPath;
 
-import java.util.List;
-
 /**
  * Tabla reutilizable con el look del prototipo (Claude Design): un "grid" donde
  * la cabecera y cada fila comparten exactamente las mismas pistas de columna, de
  * modo que quedan alineadas por construccion (independiente del texto).
  *
  * Cada pantalla define sus columnas ({@link Columna}) y entrega las filas como
- * listas de nodos-celda; la tabla se encarga del ancho, la alineacion, el padding
+ * un arreglo bidimensional de nodos-celda ({@code Node[fila][columna]}); la tabla se encarga del ancho, la alineacion, el padding
  * (12x22, gap 12) y el relleno de filas vacias. Incluye ademas fabricas estaticas
  * para las celdas comunes (texto, badge de estado, botones).
  */
@@ -38,16 +36,16 @@ public class TablaGrid extends VBox {
             "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 "
             + "17.59 19 19 17.59 13.41 12z";
 
-    private final List<Columna> columnas;
+    private final Columna[] columnas;
     private final VBox cuerpo = new VBox();
     private final String textoVacio;
     private final Label contador = new Label();   // texto a la derecha de la barra de titulo
 
-    public TablaGrid(List<Columna> columnas) {
+    public TablaGrid(Columna[] columnas) {
         this(columnas, "No hay datos para mostrar.");
     }
 
-    public TablaGrid(List<Columna> columnas, String textoVacio) {
+    public TablaGrid(Columna[] columnas, String textoVacio) {
         this.columnas = columnas;
         this.textoVacio = textoVacio;
         getStyleClass().add("grid-table");
@@ -79,17 +77,17 @@ public class TablaGrid extends VBox {
         contador.setText(texto);
     }
 
-    /** Reemplaza las filas. Cada fila es la lista de celdas en el orden de las columnas. */
-    public void mostrar(List<List<Node>> filas) {
+    /** Reemplaza las filas. {@code filas[i]} son las celdas de la fila i, en el orden de las columnas. */
+    public void mostrar(Node[][] filas) {
         cuerpo.getChildren().clear();
-        if (filas.isEmpty()) {
+        if (filas.length == 0) {
             Label vacio = new Label(textoVacio);
             vacio.getStyleClass().add("muted");
             HBox fila = filaBase("grid-row");
             fila.getChildren().add(vacio);
             cuerpo.getChildren().add(fila);
         } else {
-            for (List<Node> celdas : filas) {
+            for (Node[] celdas : filas) {
                 cuerpo.getChildren().add(construirFila(celdas));
             }
         }
@@ -112,11 +110,11 @@ public class TablaGrid extends VBox {
         return head;
     }
 
-    private HBox construirFila(List<Node> celdas) {
+    private HBox construirFila(Node[] celdas) {
         HBox fila = filaBase("grid-row");
-        for (int i = 0; i < columnas.size(); i++) {
-            Node contenido = i < celdas.size() && celdas.get(i) != null ? celdas.get(i) : new Region();
-            fila.getChildren().add(slot(contenido, columnas.get(i)));
+        for (int i = 0; i < columnas.length; i++) {
+            Node contenido = i < celdas.length && celdas[i] != null ? celdas[i] : new Region();
+            fila.getChildren().add(slot(contenido, columnas[i]));
         }
         return fila;
     }

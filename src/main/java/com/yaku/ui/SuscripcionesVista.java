@@ -48,12 +48,12 @@ public class SuscripcionesVista extends VBox {
     private final EstudianteService estudiantes;
     private final SuscripcionService suscripciones;
 
-    private final TablaGrid tabla = new TablaGrid(List.of(
+    private final TablaGrid tabla = new TablaGrid(new TablaGrid.Columna[]{
             new TablaGrid.Columna("ALUMNO", 0, false),
             new TablaGrid.Columna("ESTADO", 140, false),
             new TablaGrid.Columna("CLASES", 120, true),
             new TablaGrid.Columna("INICIO", 130, false),
-            new TablaGrid.Columna("ACCIONES", 210, true)),
+            new TablaGrid.Columna("ACCIONES", 210, true)},
             "Aún no hay suscripciones. Usa \"Abonar clases\" para crear una.");
 
     public SuscripcionesVista(EstudianteService estudiantes, SuscripcionService suscripciones) {
@@ -153,14 +153,14 @@ public class SuscripcionesVista extends VBox {
                 .comparing((Fila f) -> f.estudiante.getApellido(), String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(f -> f.estudiante.getNombre(), String.CASE_INSENSITIVE_ORDER));
 
-        List<List<Node>> celdas = new ArrayList<>();
-        for (Fila f : filas) {
-            celdas.add(construirFila(f.estudiante, f.suscripcion));
+        Node[][] celdas = new Node[filas.size()][];
+        for (int i = 0; i < celdas.length; i++) {
+            celdas[i] = construirFila(filas.get(i).estudiante, filas.get(i).suscripcion);
         }
         tabla.mostrar(celdas);
     }
 
-    private List<Node> construirFila(Estudiante e, Suscripcion s) {
+    private Node[] construirFila(Estudiante e, Suscripcion s) {
         // Alumno: nombre + id (dos lineas)
         Label nombre = new Label(e.getNombre() + " " + e.getApellido());
         nombre.getStyleClass().add("grid-cell");
@@ -187,7 +187,7 @@ public class SuscripcionesVista extends VBox {
         HBox acciones = new HBox(7, abonar, cancelar);
         acciones.setAlignment(Pos.CENTER_RIGHT);
 
-        return List.of(alumno, TablaGrid.badge(s), clases, inicio, acciones);
+        return new Node[]{alumno, TablaGrid.badge(s), clases, inicio, acciones};
     }
 
     /** Par (estudiante, suscripcion) para ordenar antes de pintar. */
