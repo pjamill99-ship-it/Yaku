@@ -10,6 +10,7 @@ package "com.yaku.model" {
     -nombre: String
     -apellido: String
     -telefono: String
+    -nivelId: Integer
   }
   class Suscripcion {
     -id: int
@@ -29,10 +30,16 @@ package "com.yaku.model" {
     clases: int
     precio: double
   }
-  class AsignacionCarril <<record>> {
+  class Horario <<record>> {
+    estudianteId: String
     dia: int
     turno: int
-    estudianteId: String
+  }
+  class Programa <<record>> {
+    id: int
+    nombre: String
+    padreId: Integer
+    lado: String
   }
   enum EstadoSuscripcion {
     ACTIVA
@@ -56,14 +63,17 @@ package "com.yaku.estructuras" {
     +ordenarPorPrecioPorClase()
     +fusionar(otro): CatalogoPaquetes
   }
-  class MatrizCarriles {
-    -celdas: String[6][4]
-    +asignar(dia, turno, id): boolean
-    +liberar(dia, turno): String
-    +consultar(dia, turno): String
-    +turnosLibresDelDia(dia): int[]
+  class MatrizHorarios {
+    +CUPOS_POR_TURNO = 6
+    -cupos: int[6][4]
+    +ocupar(dia, turno): boolean
+    +liberar(dia, turno): boolean
+    +libres(dia, turno): int
+    +estaLlena(dia, turno): boolean
+    +filaDelDia(dia): int[]
     +ocupacionPorDia(): int[]
     +ocupacionPorTurno(): int[]
+    +turnoMasLleno(): int
   }
   interface TAD_GestionAsistencia {
     +insertar(r)
@@ -78,6 +88,7 @@ package "com.yaku.estructuras" {
     -cabeza: Nodo
     -cola: Nodo
     +ordenarPorHora()
+    +ordenarPorAlumno(clave)
     +buscarPorId(id): RegistroAsistencia
   }
   class "ListaEnlazadaAsistencias.Nodo" as NodoLE {
@@ -121,6 +132,7 @@ package "com.yaku.estructuras" {
     +estaVacia()
     +tamanio()
     +recorrer(fabrica): T[]
+    +contiene(criterio): boolean
   }
   class ColaPrioridadRenovaciones {
     -heap: Suscripcion[]
@@ -131,16 +143,21 @@ package "com.yaku.estructuras" {
   }
   class ArbolProgramas {
     -raiz: NodoPrograma
-    +insertar(padre, hijo, lado)
+    +insertarRaiz(id, nombre)
+    +insertar(idPadre, id, nombre, lado): boolean
     +buscar(nombre)
-    +eliminar(nombre)
+    +buscarPorId(id)
+    +idsDelSubarbol(id): int[]
+    +eliminarHoja(id): boolean
     +altura()
     +preorden()
     +inorden()
     +postorden()
-    +dibujar(): PosicionNodo[]
+    +reporteEstructura(): String[]
+    +conteoPorPrograma(directos): ConteoPrograma[]
   }
   class NodoPrograma {
+    -id: int
     -nombre: String
     izquierdo: NodoPrograma
     derecho: NodoPrograma
@@ -151,19 +168,18 @@ package "com.yaku.estructuras" {
     +eliminar(clave)
     +buscar(clave)
     +buscarPorPrefijo(p): T[]
-    +enOrden(): T[]
+    +inorden(): T[]
     +preorden(): T[]
     +postorden(): T[]
     +altura()
-    +dibujar(f)
   }
   class ArbolAVLSuscripciones {
     -raiz: Nodo
-    +insertar(id, s)
-    +eliminar(id)
-    +buscar(id)
+    +insertar(codigo, s)
+    +eliminar(codigo)
+    +buscar(codigo)
     +altura()
-    +factorEquilibrio(id)
+    +factorEquilibrio(codigo)
     -rotarDerecha()
     -rotarIzquierda()
     -rotarIzquierdaDerecha()
@@ -172,6 +188,7 @@ package "com.yaku.estructuras" {
     +preorden()
     +postorden()
     +logRotaciones(): String[]
+    +dibujar(): PosicionNodo[]
   }
   class "GrafoDirigido<T>" as Grafo {
     -primerVertice: NodoVertice
@@ -198,23 +215,36 @@ package "com.yaku.repository" {
     +listarPorEstudiante()
     +contarPorEstudiante()
   }
-  interface ICarrilRepository {
+  interface IHorarioRepository {
+    +listarTodos()
+    +listarPorEstudiante()
+    +reemplazarDe()
+    +contarPorEstudiante()
+  }
+  interface IPaqueteRepository {
+    +listarTodos()
+    +reemplazarTodos()
+  }
+  interface IProgramaRepository {
+    +listarTodos()
     +guardar()
     +eliminar()
-    +listarTodas()
-    +contarPorEstudiante()
   }
   class EstudianteRepositorySQL
   class SuscripcionRepositorySQL
   class AsistenciaRepositorySQL
-  class CarrilRepositorySQL
+  class HorarioRepositorySQL
+  class PaqueteRepositorySQL
+  class ProgramaRepositorySQL
 }
 
 package "com.yaku.service" {
   class EstudianteService
   class SuscripcionService
   class AsistenciaService
-  class CarrilService
+  class RecepcionService
+  class HorarioService
+  class CatalogoService
   class ProgramaService
   class GestorDeshacer
   class Comando
@@ -228,10 +258,13 @@ package "com.yaku.ui" {
   class SuscripcionesVista
   class AsistenciasVista
   class RecepcionPanel
-  class HistorialAlumnoPanel
-  class CarrilesPanel
+  class AsistenciasHoyPanel
+  class ProgramasPanel
+  class IndiceSaldosPanel
+  class DialogoAbono
+  class DialogoHistorial
+  class DialogoHorario
   class HistorialVista
-  class EstructurasVista
   class DibujoArbol
   class TablaGrid
 }
@@ -247,35 +280,40 @@ ListaDobleHistorial o-- RegistroAsistencia
 ColaPrioridadRenovaciones o-- Suscripcion
 ArbolAVLSuscripciones o-- Suscripcion
 Grafo ..> ColaRecepcion : BFS
-ArbolProgramas ..> PosicionNodo
-ABB ..> PosicionNodo
 ArbolAVLSuscripciones ..> PosicionNodo
 
 ' --- Repositorios
 IEstudianteRepository <|.. EstudianteRepositorySQL
 ISuscripcionRepository <|.. SuscripcionRepositorySQL
 IAsistenciaRepository <|.. AsistenciaRepositorySQL
-ICarrilRepository <|.. CarrilRepositorySQL
+IHorarioRepository <|.. HorarioRepositorySQL
+IPaqueteRepository <|.. PaqueteRepositorySQL
+IProgramaRepository <|.. ProgramaRepositorySQL
 
 ' --- Servicios: cargan BD -> estructuras
 EstudianteService --> IEstudianteRepository
 EstudianteService --> ABB : indice por nombre
 EstudianteService --> SuscripcionService
 EstudianteService --> IAsistenciaRepository
-EstudianteService --> ICarrilRepository
+EstudianteService --> IHorarioRepository
 SuscripcionService --> ISuscripcionRepository
-SuscripcionService --> ArbolAVLSuscripciones : indice por id
-SuscripcionService --> CatalogoPaquetes
-SuscripcionService ..> ColaPrioridadRenovaciones : listarConSaldoBajo()
+SuscripcionService --> ArbolAVLSuscripciones : indice de saldos por codigo
+SuscripcionService ..> ColaPrioridadRenovaciones : renovacionesPendientes()
 SuscripcionService --> MaquinaEstadosSuscripcion
+CatalogoService --> IPaqueteRepository
+CatalogoService --> CatalogoPaquetes
 MaquinaEstadosSuscripcion --> Grafo
 AsistenciaService --> IAsistenciaRepository
 AsistenciaService --> SuscripcionService
-AsistenciaService --> ColaRecepcion : fila de recepcion
-AsistenciaService ..> ListaEnlazadaAsistencias : listarDelDia()
+AsistenciaService --> ListaEnlazadaAsistencias : asistencias del dia
 AsistenciaService ..> ListaDobleHistorial : historialDe()
-CarrilService --> ICarrilRepository
-CarrilService --> MatrizCarriles
+RecepcionService --> ColaRecepcion : fila de recepcion
+RecepcionService --> AsistenciaService
+RecepcionService --> HorarioService
+HorarioService --> IHorarioRepository
+HorarioService --> MatrizHorarios
+ProgramaService --> IProgramaRepository
+ProgramaService --> IEstudianteRepository
 ProgramaService --> ArbolProgramas
 GestorDeshacer --> PilaAcciones
 PilaAcciones o-- Comando
@@ -284,12 +322,19 @@ PilaAcciones o-- Comando
 AppFX --> EstudianteService
 AppFX --> SuscripcionService
 AppFX --> AsistenciaService
-AppFX --> CarrilService
+AppFX --> RecepcionService
+AppFX --> HorarioService
+AppFX --> CatalogoService
 AppFX --> ProgramaService
 AppFX --> GestorDeshacer
 AsistenciasVista *-- RecepcionPanel
-AsistenciasVista *-- HistorialAlumnoPanel
-AsistenciasVista *-- CarrilesPanel
-EstructurasVista ..> DibujoArbol
+AsistenciasVista *-- AsistenciasHoyPanel
+EstudiantesVista *-- ProgramasPanel
+EstudiantesVista ..> DialogoHistorial
+EstudiantesVista ..> DialogoHorario
+SuscripcionesVista *-- IndiceSaldosPanel
+SuscripcionesVista ..> DialogoAbono
+InicioVista ..> DialogoAbono
+IndiceSaldosPanel ..> DibujoArbol
 SuscripcionesVista ..> TablaGrid
 @enduml

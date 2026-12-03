@@ -4,12 +4,22 @@ hide circle
 skinparam linetype ortho
 skinparam classAttributeIconSize 0
 
+entity "programas" as programas {
+  * id : INT <<PK, AUTO_INCREMENT>>
+  --
+  * nombre : VARCHAR(60) <<UNIQUE>>
+  padre_id : INT <<FK -> programas.id>>
+  lado : VARCHAR(9) [IZQUIERDO, DERECHO]
+  UNIQUE (padre_id, lado)
+}
+
 entity "estudiantes" as estudiantes {
   * id : VARCHAR(10) <<PK>>
   --
   * nombre : VARCHAR(100)
   * apellido : VARCHAR(100)
   telefono : VARCHAR(15)
+  nivel_id : INT <<FK -> programas.id>>
 }
 
 entity "suscripciones" as suscripciones {
@@ -29,14 +39,23 @@ entity "asistencias" as asistencias {
   * hora : TIME
 }
 
-entity "carriles" as carriles {
+entity "horarios" as horarios {
+  * estudiante_id : VARCHAR(10) <<PK, FK>>
   * dia : INT <<PK>> [0 = lunes .. 5 = sabado]
   * turno : INT <<PK>> [0 .. 3]
-  --
-  * estudiante_id : VARCHAR(10) <<FK>>
 }
 
+entity "paquetes" as paquetes {
+  * id : INT <<PK, AUTO_INCREMENT>>
+  --
+  * nombre : VARCHAR(40) <<UNIQUE>>
+  * clases : INT
+  * precio : DECIMAL
+}
+
+programas |o--o{ programas : "padre de (max. 2)"
+programas |o--o{ estudiantes : "nivel de"
 estudiantes ||--o| suscripciones : "tiene (0..1)"
 estudiantes ||--o{ asistencias : "registra"
-estudiantes ||--o{ carriles : "reserva"
+estudiantes ||--o{ horarios : "asiste en (max. 6 por dia/turno)"
 @enduml
