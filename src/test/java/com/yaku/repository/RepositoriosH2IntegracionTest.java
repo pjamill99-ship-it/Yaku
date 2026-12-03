@@ -11,6 +11,7 @@ import com.yaku.model.RegistroAsistencia;
 import com.yaku.model.Suscripcion;
 import com.yaku.service.AsistenciaService;
 import com.yaku.service.HorarioService;
+import com.yaku.service.RecepcionService;
 import com.yaku.service.CatalogoService;
 import com.yaku.service.Comando;
 import com.yaku.service.EstudianteService;
@@ -277,7 +278,7 @@ class RepositoriosH2IntegracionTest {
     }
 
     @Test
-    @DisplayName("Servicios con estructuras (AVL, colas, listas) || abonar, cancelar, llegada + atencion en recepcion || AVL sincronizado, clase descontada, lista del dia e historial con 1 registro")
+    @DisplayName("Servicios con estructuras (AVL, colas, listas) || abonar, cancelar, fila de recepcion: llegadas, duplicado, frente, atender x3 (el ultimo sin saldo) || orden FIFO, YA_EN_FILA, clase descontada, sin saldo sale igual; lista del dia con 2 e historial con 1")
     void serviciosConEstructuras() {
         SuscripcionService ss = new SuscripcionService(suscripciones);
         AsistenciaService as = new AsistenciaService(asistencias, ss);
@@ -287,18 +288,33 @@ class RepositoriosH2IntegracionTest {
         ss.abonar("EST002", 1);
         assertEquals(1, ss.renovacionesPendientes().frente().getClasesRestantes());
 
-        assertEquals(AsistenciaService.ResultadoLlegada.EN_COLA, as.llegaAlumno("EST001"));
-        assertEquals(AsistenciaService.ResultadoLlegada.YA_EN_COLA, as.llegaAlumno("EST001"));
-        AsistenciaService.Atencion at = as.atenderSiguiente();
+        RecepcionService rs = new RecepcionService(as, new HorarioService(horarios));
+        assertTrue(rs.estaVacia());
+        assertNull(rs.siguiente());
+        assertNull(rs.atenderSiguiente());                                   // fila vacia
+        assertEquals(RecepcionService.ResultadoLlegada.EN_FILA, rs.llega("EST002"));
+        assertEquals(RecepcionService.ResultadoLlegada.EN_FILA, rs.llega("EST001"));
+        assertEquals(RecepcionService.ResultadoLlegada.YA_EN_FILA, rs.llega("EST002"));
+        assertEquals("EST002", rs.siguiente().estudianteId());               // frente (peek)
+        assertEquals(2, rs.filaEnOrden().length);
+
+        RecepcionService.Atencion primero = rs.atenderSiguiente();          // EST002: saldo 1 -> 0
+        assertEquals("EST002", primero.llegada().estudianteId());
+        assertTrue(primero.registro().agotada());
+        RecepcionService.Atencion at = rs.atenderSiguiente();
+        assertEquals("EST001", at.llegada().estudianteId());
         assertEquals(AsistenciaService.Resultado.REGISTRADA, at.registro().resultado());
         assertEquals(2, ss.obtenerSuscripcion("EST001").getClasesRestantes());
-        assertNull(as.atenderSiguiente());
+        rs.llega("EST002");                                                  // sin saldo: sale igual
+        assertEquals(AsistenciaService.Resultado.SIN_SUSCRIPCION_ACTIVA, rs.atenderSiguiente().registro().resultado());
+        assertTrue(rs.estaVacia());
 
         ListaEnlazadaAsistencias delDia = as.asistenciasDeHoy();
-        assertEquals(1, delDia.obtenerTamanio());
+        assertEquals(2, delDia.obtenerTamanio());
         ListaDobleHistorial h = as.historialDe("EST001");
         assertEquals(1, h.tamanio());
 
+        ss.abonar("EST002", 1);
         ss.cancelar("EST002");
         assertSame(EstadoSuscripcion.CANCELADA, ss.obtenerSuscripcion("EST002").getEstado());
         assertEquals(EstadoSuscripcion.CANCELADA, ss.listarTodas()[1].getEstado());

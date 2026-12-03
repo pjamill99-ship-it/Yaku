@@ -13,6 +13,7 @@ import com.yaku.service.CatalogoService;
 import com.yaku.service.Comando;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
+import com.yaku.service.RecepcionService;
 import com.yaku.service.SuscripcionService;
 
 import java.util.Scanner;
@@ -25,17 +26,20 @@ public class ConsolaView {
     private final AsistenciaService asistenciaService;
     private final GestorDeshacer gestorDeshacer;
     private final CatalogoService catalogoService;
+    private final RecepcionService recepcionService;
 
     public ConsolaView(EstudianteService estudianteService,
                        SuscripcionService suscripcionService,
                        AsistenciaService asistenciaService,
                        GestorDeshacer gestorDeshacer,
-                       CatalogoService catalogoService) {
+                       CatalogoService catalogoService,
+                       RecepcionService recepcionService) {
         this.estudianteService = estudianteService;
         this.suscripcionService = suscripcionService;
         this.asistenciaService = asistenciaService;
         this.gestorDeshacer = gestorDeshacer;
         this.catalogoService = catalogoService;
+        this.recepcionService = recepcionService;
     }
 
     public void iniciar() {
@@ -65,10 +69,11 @@ public class ConsolaView {
         itemMenu(7, "Abonar clases (paquete)");
         itemMenu(8, "Ver suscripcion");
         itemMenu(9, "Cancelar suscripcion");
-        itemMenu(10, "Registrar asistencia");
-        itemMenu(11, "Asistencias del dia");
-        itemMenu(12, "Renovaciones pendientes");
-        itemMenu(13, rotuloDeshacer());
+        itemMenu(10, "Recepcion: llego un alumno");
+        itemMenu(11, "Recepcion: atender siguiente");
+        itemMenu(12, "Asistencias del dia");
+        itemMenu(13, "Renovaciones pendientes");
+        itemMenu(14, rotuloDeshacer());
         itemMenu(0, "Salir");
         System.out.println("╚" + borde + "╝");
     }
@@ -77,7 +82,7 @@ public class ConsolaView {
         System.out.printf("║%-" + MENU_ANCHO + "s║%n", String.format(" %2d. %s", numero, texto));
     }
 
-    /** Rotulo de la opcion 13: muestra que accion se desharia, si la hay. */
+    /** Rotulo de la opcion 14: muestra que accion se desharia, si la hay. */
     private String rotuloDeshacer() {
         String pendiente = gestorDeshacer.descripcionPendiente();
         return pendiente == null ? "Deshacer ultima accion" : "Deshacer: " + pendiente;
@@ -94,10 +99,11 @@ public class ConsolaView {
             case 7 -> abonarClases();
             case 8 -> verSuscripcion();
             case 9 -> cancelarSuscripcion();
-            case 10 -> registrarAsistencia();
-            case 11 -> verAsistenciasDelDia();
-            case 12 -> reporteSaldoBajo();
-            case 13 -> deshacerUltimaAccion();
+            case 10 -> llegadaARecepcion();
+            case 11 -> atenderSiguiente();
+            case 12 -> verAsistenciasDelDia();
+            case 13 -> reporteSaldoBajo();
+            case 14 -> deshacerUltimaAccion();
             case 0 -> System.out.println("Saliendo del sistema. ¡Hasta luego!");
             default -> System.out.println("Opcion no valida. Intente nuevamente.");
         }
@@ -325,14 +331,36 @@ public class ConsolaView {
         }
     }
 
-    private void registrarAsistencia() {
-        System.out.println("--- Registrar asistencia ---");
+    /** "Llego": encola al alumno en la fila de recepcion (cola FIFO). */
+    private void llegadaARecepcion() {
+        System.out.println("--- Recepcion: llego un alumno ---");
         String id = leerTexto("ID del estudiante").toUpperCase();
+        if (estudianteService.buscarPorId(id) == null) {
+            System.out.println("No se encontro ningun estudiante con ID: " + id);
+            return;
+        }
+        if (recepcionService.llega(id) == RecepcionService.ResultadoLlegada.YA_EN_FILA) {
+            System.out.println("El alumno ya esta en la fila.");
+        } else {
+            System.out.println("En fila. Personas esperando: " + recepcionService.enFila());
+        }
+    }
+
+    /** "Atender siguiente": desencola al primero y registra su asistencia. */
+    private void atenderSiguiente() {
+        System.out.println("--- Recepcion: atender siguiente ---");
         try {
-            AsistenciaService.Registro r = asistenciaService.registrar(id);
+            RecepcionService.Atencion at = recepcionService.atenderSiguiente();
+            if (at == null) {
+                System.out.println("La fila esta vacia.");
+                return;
+            }
+            String id = at.llegada().estudianteId();
+            System.out.println("Atendiendo a " + id + " (llego " + at.llegada().hora() + ").");
+            AsistenciaService.Registro r = at.registro();
             switch (r.resultado()) {
-                case SIN_SUSCRIPCION_ACTIVA -> System.out.println("No se puede registrar asistencia: el estudiante no tiene suscripcion ACTIVA con clases disponibles.");
-                case SIN_CLASES -> System.out.println("No se puede registrar asistencia: la suscripcion no tiene clases restantes.");
+                case SIN_SUSCRIPCION_ACTIVA -> System.out.println("No se registro la asistencia: no tiene suscripcion ACTIVA con clases. Salio de la fila; derivelo a abonar (opcion 7).");
+                case SIN_CLASES -> System.out.println("No se registro la asistencia: no tiene clases restantes. Salio de la fila; derivelo a abonar (opcion 7).");
                 case REGISTRADA -> {
                     System.out.printf("Asistencia registrada. Fecha: %s | Hora: %s | Clases restantes: %d%n",
                             r.asistencia().getFecha(), r.asistencia().getHora(), r.clasesRestantes());

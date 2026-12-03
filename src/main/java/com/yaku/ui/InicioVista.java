@@ -118,7 +118,7 @@ public class InicioVista extends VBox {
         regAlumno.getStyleClass().add("btn-secondary");
         regAlumno.setOnAction(e -> navegar.accept("Estudiantes"));
 
-        Button regAsist = new Button("Registrar asistencia");
+        Button regAsist = new Button("Ir a recepción");
         regAsist.getStyleClass().add("btn-primary");
         regAsist.setOnAction(e -> navegar.accept("Asistencias"));
 

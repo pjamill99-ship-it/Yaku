@@ -16,6 +16,7 @@ import com.yaku.service.CatalogoService;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
 import com.yaku.service.ProgramaService;
+import com.yaku.service.RecepcionService;
 import com.yaku.service.SuscripcionService;
 
 import javafx.application.Application;
@@ -54,6 +55,7 @@ public class AppFX extends Application {
     private SuscripcionService suscripcionService;
     private AsistenciaService asistenciaService;
     private HorarioService horarioService;
+    private RecepcionService recepcionService;
     private CatalogoService catalogoService;
     private ProgramaService programaService;
     private GestorDeshacer gestorDeshacer;
@@ -113,6 +115,7 @@ public class AppFX extends Application {
                 asistenciaRepo, horarioRepo);
         asistenciaService = new AsistenciaService(asistenciaRepo, suscripcionService);
         horarioService = new HorarioService(horarioRepo);
+        recepcionService = new RecepcionService(asistenciaService, horarioService);
         catalogoService = new CatalogoService(new PaqueteRepositorySQL());
         programaService = new ProgramaService();
         gestorDeshacer = new GestorDeshacer();
@@ -181,7 +184,8 @@ public class AppFX extends Application {
                     catalogoService, horarioService, gestorDeshacer, this::seleccionar);
             case "Estudiantes" -> new EstudiantesVista(estudianteService, suscripcionService, horarioService, gestorDeshacer);
             case "Suscripciones" -> new SuscripcionesVista(estudianteService, suscripcionService, catalogoService, gestorDeshacer);
-            case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService, horarioService, gestorDeshacer);
+            case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService,
+                    recepcionService, catalogoService, gestorDeshacer);
             case "Historial" -> new HistorialVista(gestorDeshacer);
             default -> placeholder(pantalla);
         };

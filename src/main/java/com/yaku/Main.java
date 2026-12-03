@@ -6,6 +6,8 @@ import com.yaku.service.AsistenciaService;
 import com.yaku.service.CatalogoService;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
+import com.yaku.service.HorarioService;
+import com.yaku.service.RecepcionService;
 import com.yaku.service.SuscripcionService;
 import com.yaku.view.ConsolaView;
 
@@ -39,7 +41,8 @@ public class Main {
         GestorDeshacer gestorDeshacer = new GestorDeshacer();
 
         ConsolaView vista = new ConsolaView(estudianteService, suscripcionService,
-                asistenciaService, gestorDeshacer, new CatalogoService(new PaqueteRepositorySQL()));
+                asistenciaService, gestorDeshacer, new CatalogoService(new PaqueteRepositorySQL()),
+                new RecepcionService(asistenciaService, new HorarioService(horarioRepo)));
         vista.iniciar();
     }
 }
