@@ -7,6 +7,7 @@ import com.yaku.repository.RepositorioException;
 import com.yaku.service.Comando;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
+import com.yaku.service.HorarioService;
 import com.yaku.service.SuscripcionService;
 
 import javafx.geometry.Insets;
@@ -41,11 +42,12 @@ public class EstudiantesVista extends VBox {
 
     // Anchos de columna del prototipo: 108px 1.3fr 1.3fr 1.2fr 140px 84px 130px.
     // Las tres "fr" son flexibles (crecen); el resto es fijo.
-    private static final double W_ID = 108, W_SUS = 140, W_SALDO = 84, W_ACC = 130;
+    private static final double W_ID = 108, W_SUS = 140, W_SALDO = 84, W_ACC = 210;
 
     private final EstudianteService servicio;
     private final SuscripcionService suscripciones;
     private final GestorDeshacer gestor;
+    private final HorarioService horarios;
 
     private final TextField busqueda = new TextField();
     private final Label subtitulo = new Label();
@@ -53,7 +55,9 @@ public class EstudiantesVista extends VBox {
 
     public EstudiantesVista(EstudianteService servicio,
                             SuscripcionService suscripciones,
+                            HorarioService horarios,
                             GestorDeshacer gestor) {
+        this.horarios = horarios;
         this.servicio = servicio;
         this.suscripciones = suscripciones;
         this.gestor = gestor;
@@ -148,7 +152,13 @@ public class EstudiantesVista extends VBox {
         Label saldo = celda(s == null ? "—" : String.valueOf(s.getClasesRestantes()), "cell-mono");
         fijo(saldo, W_SALDO);
 
-        HBox accCel = new HBox(6, botonEditar(e), botonEliminar(e));
+        Button horario = TablaGrid.botonPill("Horario", false);
+        horario.setOnAction(ev -> {
+            if (DialogoHorario.mostrar(e, horarios)) {
+                refrescar();
+            }
+        });
+        HBox accCel = new HBox(6, horario, botonEditar(e), botonEliminar(e));
         accCel.setAlignment(Pos.CENTER_RIGHT);   // justify-content:flex-end del prototipo
         fijo(accCel, W_ACC);
 

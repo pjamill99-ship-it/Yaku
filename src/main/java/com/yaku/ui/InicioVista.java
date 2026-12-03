@@ -2,6 +2,7 @@ package com.yaku.ui;
 
 import com.yaku.estructuras.ColaPrioridadRenovaciones;
 import com.yaku.estructuras.ListaEnlazadaAsistencias;
+import com.yaku.estructuras.MatrizHorarios;
 import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Estudiante;
 import com.yaku.model.RegistroAsistencia;
@@ -10,12 +11,14 @@ import com.yaku.service.AsistenciaService;
 import com.yaku.service.CatalogoService;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
+import com.yaku.service.HorarioService;
 import com.yaku.service.SuscripcionService;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -46,6 +49,7 @@ public class InicioVista extends VBox {
     private final SuscripcionService suscripciones;
     private final AsistenciaService asistencias;
     private final CatalogoService catalogos;
+    private final HorarioService horarios;
     private final GestorDeshacer gestor;
     private final Consumer<String> navegar;
 
@@ -53,12 +57,14 @@ public class InicioVista extends VBox {
                        SuscripcionService suscripciones,
                        AsistenciaService asistencias,
                        CatalogoService catalogos,
+                       HorarioService horarios,
                        GestorDeshacer gestor,
                        Consumer<String> navegar) {
         this.estudiantes = estudiantes;
         this.suscripciones = suscripciones;
         this.asistencias = asistencias;
         this.catalogos = catalogos;
+        this.horarios = horarios;
         this.gestor = gestor;
         this.navegar = navegar;
 
@@ -85,9 +91,11 @@ public class InicioVista extends VBox {
         HBox encabezado = construirEncabezado();
         Region metricas = construirMetricas(totalAlumnos, activas, hoy.obtenerTamanio(), porRenovar.tamanio());
         HBox columnas = construirColumnas(porRenovar, hoy);
+        Region ocupacion = construirOcupacionDeHoy();
         Region distribucion = construirDistribucion(totalAlumnos, activas, agotadas, canceladas, sinSusc);
 
-        getChildren().addAll(encabezado, metricas, columnas, distribucion);
+        getChildren().addAll(encabezado, metricas, columnas, ocupacion, distribucion);
+        VBox.setMargin(ocupacion, new Insets(16, 0, 0, 0));
         VBox.setMargin(encabezado, new Insets(0, 0, 22, 0));
         VBox.setMargin(metricas, new Insets(0, 0, 20, 0));
         VBox.setMargin(distribucion, new Insets(16, 0, 0, 0));
@@ -321,6 +329,56 @@ public class InicioVista extends VBox {
         fila.getStyleClass().add("list-row");
         fila.setAlignment(Pos.CENTER_LEFT);
         return fila;
+    }
+
+    // ---- Ocupacion de hoy (matriz de horarios) ------------------------------
+
+    /**
+     * Panel "Ocupacion de hoy": recorre la FILA del dia actual de la
+     * {@link MatrizHorarios} (4 turnos con su barra de ocupacion) y muestra el
+     * turno mas lleno de la semana (recorrido por columnas).
+     */
+    private Region construirOcupacionDeHoy() {
+        horarios.recalcular();
+        MatrizHorarios m = horarios.matriz();
+        int dia = HorarioService.indiceDia(LocalDate.now());
+        Label h = new Label(dia < 0 ? "Ocupación de hoy" : "Ocupación de hoy · " + MatrizHorarios.NOMBRES_DIAS[dia]);
+        h.getStyleClass().add("card-title");
+        Label tag = new Label("Matriz int[6][4]");
+        tag.getStyleClass().add("estructura-tag");
+        HBox cab = new HBox(9, h, tag);
+        cab.setAlignment(Pos.CENTER_LEFT);
+        VBox card = new VBox(12, cab);
+        card.getStyleClass().add("panel");
+
+        int[] fila = horarios.ocupacionDeHoy();
+        if (fila == null) {
+            card.getChildren().add(vacio("Hoy es domingo: no hay turnos de clase."));
+        } else {
+            HBox turnos = new HBox(14);
+            for (int t = 0; t < MatrizHorarios.TURNOS; t++) {
+                Label nombre = new Label(MatrizHorarios.NOMBRES_TURNOS[t]);
+                nombre.setStyle("-fx-font-weight:600;");
+                ProgressBar barra = new ProgressBar((double) fila[t] / MatrizHorarios.CUPOS_POR_TURNO);
+                barra.setMaxWidth(Double.MAX_VALUE);
+                barra.getStyleClass().add(fila[t] >= MatrizHorarios.CUPOS_POR_TURNO ? "barra-llena" : "barra-ocupacion");
+                Label cupos = new Label(fila[t] + " / " + MatrizHorarios.CUPOS_POR_TURNO + " cupos"
+                        + (fila[t] >= MatrizHorarios.CUPOS_POR_TURNO ? " · lleno" : ""));
+                cupos.getStyleClass().add("muted");
+                VBox caja = new VBox(6, nombre, barra, cupos);
+                HBox.setHgrow(caja, Priority.ALWAYS);
+                caja.setMaxWidth(Double.MAX_VALUE);
+                turnos.getChildren().add(caja);
+            }
+            card.getChildren().add(turnos);
+        }
+        int masLleno = m.turnoMasLleno();
+        Label semana = new Label(masLleno < 0 ? "Aún no hay alumnos con horario asignado."
+                : "Turno más lleno de la semana: " + MatrizHorarios.NOMBRES_TURNOS[masLleno] + " ("
+                + m.ocupacionPorTurno()[masLleno] + " cupos ocupados entre lunes y sábado)");
+        semana.getStyleClass().add("muted");
+        card.getChildren().add(semana);
+        return card;
     }
 
     // ---- Distribucion ------------------------------------------------------

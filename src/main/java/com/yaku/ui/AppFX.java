@@ -2,16 +2,16 @@ package com.yaku.ui;
 
 import com.yaku.db.ConexionDB;
 import com.yaku.repository.AsistenciaRepositorySQL;
-import com.yaku.repository.CarrilRepositorySQL;
+import com.yaku.repository.HorarioRepositorySQL;
 import com.yaku.repository.EstudianteRepositorySQL;
 import com.yaku.repository.IAsistenciaRepository;
-import com.yaku.repository.ICarrilRepository;
+import com.yaku.repository.IHorarioRepository;
 import com.yaku.repository.IEstudianteRepository;
 import com.yaku.repository.ISuscripcionRepository;
 import com.yaku.repository.PaqueteRepositorySQL;
 import com.yaku.repository.SuscripcionRepositorySQL;
 import com.yaku.service.AsistenciaService;
-import com.yaku.service.CarrilService;
+import com.yaku.service.HorarioService;
 import com.yaku.service.CatalogoService;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
@@ -53,7 +53,7 @@ public class AppFX extends Application {
     private EstudianteService estudianteService;
     private SuscripcionService suscripcionService;
     private AsistenciaService asistenciaService;
-    private CarrilService carrilService;
+    private HorarioService horarioService;
     private CatalogoService catalogoService;
     private ProgramaService programaService;
     private GestorDeshacer gestorDeshacer;
@@ -107,12 +107,12 @@ public class AppFX extends Application {
         IEstudianteRepository estudianteRepo = new EstudianteRepositorySQL();
         ISuscripcionRepository suscripcionRepo = new SuscripcionRepositorySQL();
         IAsistenciaRepository asistenciaRepo = new AsistenciaRepositorySQL();
-        ICarrilRepository carrilRepo = new CarrilRepositorySQL();
+        IHorarioRepository horarioRepo = new HorarioRepositorySQL();
         suscripcionService = new SuscripcionService(suscripcionRepo);
         estudianteService = new EstudianteService(estudianteRepo, suscripcionService,
-                asistenciaRepo, carrilRepo);
+                asistenciaRepo, horarioRepo);
         asistenciaService = new AsistenciaService(asistenciaRepo, suscripcionService);
-        carrilService = new CarrilService(carrilRepo);
+        horarioService = new HorarioService(horarioRepo);
         catalogoService = new CatalogoService(new PaqueteRepositorySQL());
         programaService = new ProgramaService();
         gestorDeshacer = new GestorDeshacer();
@@ -178,10 +178,10 @@ public class AppFX extends Application {
     private Node contenidoDe(String pantalla) {
         return switch (pantalla) {
             case "Inicio" -> new InicioVista(estudianteService, suscripcionService, asistenciaService,
-                    catalogoService, gestorDeshacer, this::seleccionar);
-            case "Estudiantes" -> new EstudiantesVista(estudianteService, suscripcionService, gestorDeshacer);
+                    catalogoService, horarioService, gestorDeshacer, this::seleccionar);
+            case "Estudiantes" -> new EstudiantesVista(estudianteService, suscripcionService, horarioService, gestorDeshacer);
             case "Suscripciones" -> new SuscripcionesVista(estudianteService, suscripcionService, catalogoService, gestorDeshacer);
-            case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService, carrilService, gestorDeshacer);
+            case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService, horarioService, gestorDeshacer);
             case "Historial" -> new HistorialVista(gestorDeshacer);
             default -> placeholder(pantalla);
         };

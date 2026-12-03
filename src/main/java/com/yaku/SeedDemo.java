@@ -89,7 +89,7 @@ public class SeedDemo {
     };
 
     // dia (0 = lunes .. 5 = sabado), turno (0..3), estudiante_id
-    private static final Object[][] CARRILES = {
+    private static final Object[][] HORARIOS = {
             {0, 0, "EST003"}, {0, 1, "EST001"}, {0, 3, "EST005"},
             {1, 2, "EST006"}, {1, 3, "EST002"},
             {2, 0, "EST003"}, {2, 1, "EST009"},
@@ -102,7 +102,7 @@ public class SeedDemo {
         Connection conn = ConexionDB.getInstancia().getConexion();  // crea el esquema si no existe
 
         try (Statement st = conn.createStatement()) {
-            st.execute("DELETE FROM carriles");
+            st.execute("DELETE FROM horarios");
             st.execute("DELETE FROM asistencias");
             st.execute("DELETE FROM suscripciones");
             st.execute("DELETE FROM estudiantes");
@@ -152,8 +152,8 @@ public class SeedDemo {
         }
 
         try (PreparedStatement ps = conn.prepareStatement(
-                "INSERT INTO carriles (dia, turno, estudiante_id) VALUES (?, ?, ?)")) {
-            for (Object[] c : CARRILES) {
+                "INSERT INTO horarios (dia, turno, estudiante_id) VALUES (?, ?, ?)")) {
+            for (Object[] c : HORARIOS) {
                 ps.setInt(1, (Integer) c[0]);
                 ps.setInt(2, (Integer) c[1]);
                 ps.setString(3, (String) c[2]);
@@ -164,8 +164,8 @@ public class SeedDemo {
 
         System.out.printf(
                 "Datos de demostracion cargados: %d alumnos, %d suscripciones, %d asistencias de hoy, "
-                        + "%d asistencias anteriores y %d carriles reservados.%n",
+                        + "%d asistencias anteriores y %d turnos de horario.%n",
                 ALUMNOS.length, SUSCRIPCIONES.length, ASISTENCIAS_HOY.length,
-                ASISTENCIAS_PASADAS.length, CARRILES.length);
+                ASISTENCIAS_PASADAS.length, HORARIOS.length);
     }
 }

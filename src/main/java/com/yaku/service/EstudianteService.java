@@ -4,7 +4,7 @@ import com.yaku.estructuras.ArbolBinarioBusqueda;
 import com.yaku.model.Estudiante;
 import com.yaku.model.Suscripcion;
 import com.yaku.repository.IAsistenciaRepository;
-import com.yaku.repository.ICarrilRepository;
+import com.yaku.repository.IHorarioRepository;
 import com.yaku.repository.IEstudianteRepository;
 
 import java.text.Normalizer;
@@ -27,7 +27,7 @@ public class EstudianteService {
     /**
      * Desenlaces posibles de una eliminacion; el texto lo pone la vista.
      * {@code TIENE_REGISTROS_ASOCIADOS}: el alumno tiene historial (suscripcion
-     * agotada o cancelada, asistencias o carriles reservados) que lo referencia
+     * agotada o cancelada, asistencias u horarios) que lo referencia
      * por clave foranea; se bloquea para no perder ese historial.
      */
     public enum ResultadoEliminacion {
@@ -37,7 +37,7 @@ public class EstudianteService {
     private final IEstudianteRepository repositorio;
     private final SuscripcionService suscripcionService;
     private final IAsistenciaRepository asistenciaRepositorio;
-    private final ICarrilRepository carrilRepositorio;
+    private final IHorarioRepository horarioRepositorio;
 
     /** Indice ordenado por "apellido nombre id" para busqueda y listado. */
     private final ArbolBinarioBusqueda<Estudiante> indicePorNombre =
@@ -45,11 +45,11 @@ public class EstudianteService {
 
     public EstudianteService(IEstudianteRepository repositorio, SuscripcionService suscripcionService,
                              IAsistenciaRepository asistenciaRepositorio,
-                             ICarrilRepository carrilRepositorio) {
+                             IHorarioRepository horarioRepositorio) {
         this.repositorio = repositorio;
         this.suscripcionService = suscripcionService;
         this.asistenciaRepositorio = asistenciaRepositorio;
-        this.carrilRepositorio = carrilRepositorio;
+        this.horarioRepositorio = horarioRepositorio;
         // Se carga el indice con lo que ya exista en el repositorio. El
         // repositorio los entrega ORDENADOS por apellido: insertarlos en ese
         // orden degeneraria el ABB en una lista (altura n). Por eso se inserta
@@ -100,7 +100,7 @@ public class EstudianteService {
      *
      * Antes se intentaba el DELETE con cualquier suscripcion que no fuera
      * ACTIVA y fallaba por la clave foranea (suscripciones, asistencias y
-     * carriles apuntan a estudiantes). Ahora se verifica primero y se devuelve
+     * horarios apuntan a estudiantes). Ahora se verifica primero y se devuelve
      * un resultado claro para la vista.
      */
     public ResultadoEliminacion eliminar(String id) {
@@ -163,21 +163,21 @@ public class EstudianteService {
         indicePorNombre.eliminar(claveNombre(e));
     }
 
-    /** true si el alumno tiene suscripcion (en cualquier estado), asistencias o carriles. */
+    /** true si el alumno tiene suscripcion (en cualquier estado), asistencias u horarios. */
     public boolean tieneRegistrosAsociados(String id) {
         return suscripcionService.obtenerSuscripcion(id) != null
                 || asistenciaRepositorio.contarPorEstudiante(id) > 0
-                || carrilRepositorio.contarPorEstudiante(id) > 0;
+                || horarioRepositorio.contarPorEstudiante(id) > 0;
     }
 
     /**
      * Texto con lo que referencia al alumno, p. ej.
-     * "una suscripción CANCELADA, 3 asistencia(s) y 1 carril(es) reservado(s)".
+     * "una suscripción CANCELADA, 3 asistencia(s) y 2 turno(s) en su horario".
      */
     public String resumenRegistrosAsociados(String id) {
         Suscripcion s = suscripcionService.obtenerSuscripcion(id);
         int asistencias = asistenciaRepositorio.contarPorEstudiante(id);
-        int carriles = carrilRepositorio.contarPorEstudiante(id);
+        int turnos = horarioRepositorio.contarPorEstudiante(id);
         String[] partes = new String[3];
         int n = 0;
         if (s != null) {
@@ -186,8 +186,8 @@ public class EstudianteService {
         if (asistencias > 0) {
             partes[n++] = asistencias + " asistencia(s)";
         }
-        if (carriles > 0) {
-            partes[n++] = carriles + " carril(es) reservado(s)";
+        if (turnos > 0) {
+            partes[n++] = turnos + " turno(s) en su horario";
         }
         if (n == 0) {
             return "ningún registro asociado";

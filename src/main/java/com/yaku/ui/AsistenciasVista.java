@@ -5,7 +5,7 @@ import com.yaku.model.Estudiante;
 import com.yaku.model.Suscripcion;
 import com.yaku.model.RegistroAsistencia;
 import com.yaku.service.AsistenciaService;
-import com.yaku.service.CarrilService;
+import com.yaku.service.HorarioService;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
 import com.yaku.service.SuscripcionService;
@@ -44,7 +44,6 @@ public class AsistenciasVista extends VBox {
     private final EstudianteService estudiantes;
     private final SuscripcionService suscripciones;
     private final AsistenciaService asistencias;
-    private final CarrilesPanel panelCarriles;
     private final HistorialAlumnoPanel panelHistorial;
     private final RecepcionPanel panelRecepcion;
 
@@ -54,12 +53,11 @@ public class AsistenciasVista extends VBox {
     public AsistenciasVista(EstudianteService estudiantes,
                             SuscripcionService suscripciones,
                             AsistenciaService asistencias,
-                            CarrilService carriles,
+                            HorarioService horarios,
                             GestorDeshacer gestor) {
         this.estudiantes = estudiantes;
         this.suscripciones = suscripciones;
         this.asistencias = asistencias;
-        this.panelCarriles = new CarrilesPanel(estudiantes, carriles);
         this.tabla = new AsistenciasHoyPanel(estudiantes, suscripciones, asistencias, gestor, this::refrescar);
         this.panelHistorial = new HistorialAlumnoPanel(estudiantes, asistencias);
         this.panelRecepcion = new RecepcionPanel(estudiantes, suscripciones, asistencias, () -> {
@@ -70,12 +68,11 @@ public class AsistenciasVista extends VBox {
         setSpacing(0);
         VBox encabezado = construirEncabezado();
         Region panel = construirPanelRegistro();
-        getChildren().addAll(encabezado, panelRecepcion, panel, tabla, panelHistorial, panelCarriles);
+        getChildren().addAll(encabezado, panelRecepcion, panel, tabla, panelHistorial);
         VBox.setMargin(panelRecepcion, new Insets(0, 0, 18, 0));
         VBox.setMargin(panelHistorial, new Insets(18, 0, 0, 0));
         VBox.setMargin(encabezado, new Insets(0, 0, 20, 0));
         VBox.setMargin(panel, new Insets(0, 0, 18, 0));
-        VBox.setMargin(panelCarriles, new Insets(18, 0, 0, 0));
 
         refrescar();
     }
@@ -83,7 +80,7 @@ public class AsistenciasVista extends VBox {
     private VBox construirEncabezado() {
         Label titulo = new Label("Asistencias");
         titulo.getStyleClass().add("h1");
-        Label sub = new Label("Recepción, registro diario, historial por alumno y horario de carriles");
+        Label sub = new Label("Recepción, registro diario e historial por alumno");
         sub.getStyleClass().add("subtitle");
         return new VBox(5, titulo, sub);
     }

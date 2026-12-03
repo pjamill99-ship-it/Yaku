@@ -24,13 +24,16 @@ CREATE TABLE IF NOT EXISTS asistencias (
     FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id)
 );
 
--- Horario semanal de carriles (matriz 6 dias x 4 turnos). Cada fila es una
--- celda ocupada de la matriz (las celdas libres no se guardan).
-CREATE TABLE IF NOT EXISTS carriles (
+-- La matriz de carriles fue reemplazada por los horarios de cada alumno.
+DROP TABLE IF EXISTS carriles;
+
+-- Turnos semanales de cada alumno. La matriz MatrizHorarios (6 dias x 4
+-- turnos, 6 cupos por celda) se recalcula sumando un cupo por cada fila.
+CREATE TABLE IF NOT EXISTS horarios (
+    estudiante_id VARCHAR(10) NOT NULL,
     dia INT NOT NULL,
     turno INT NOT NULL,
-    estudiante_id VARCHAR(10) NOT NULL,
-    PRIMARY KEY (dia, turno),
+    PRIMARY KEY (estudiante_id, dia, turno),
     FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id),
     CHECK (dia BETWEEN 0 AND 5),
     CHECK (turno BETWEEN 0 AND 3)

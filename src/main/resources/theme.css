@@ -566,3 +566,17 @@
     -fx-background-color: transparent;
     -fx-background: transparent;
 }
+
+/* ---- Barras de ocupacion de la matriz de horarios ---- */
+.barra-ocupacion > .bar, .barra-llena > .bar {
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+    -fx-padding: 5;
+}
+.barra-ocupacion > .bar { -fx-background-color: #2a9d8f; }
+.barra-llena > .bar { -fx-background-color: #c0634f; }
+.barra-ocupacion > .track, .barra-llena > .track {
+    -fx-background-color: #eef2f3;
+    -fx-background-radius: 4;
+    -fx-background-insets: 0;
+}

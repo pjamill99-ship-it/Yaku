@@ -3,14 +3,14 @@ package com.yaku.repository;
 import com.yaku.db.ConexionDB;
 import com.yaku.estructuras.ListaDobleHistorial;
 import com.yaku.estructuras.ListaEnlazadaAsistencias;
-import com.yaku.model.AsignacionCarril;
+import com.yaku.model.Horario;
 import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Estudiante;
 import com.yaku.model.Paquete;
 import com.yaku.model.RegistroAsistencia;
 import com.yaku.model.Suscripcion;
 import com.yaku.service.AsistenciaService;
-import com.yaku.service.CarrilService;
+import com.yaku.service.HorarioService;
 import com.yaku.service.CatalogoService;
 import com.yaku.service.Comando;
 import com.yaku.service.EstudianteService;
@@ -38,7 +38,7 @@ class RepositoriosH2IntegracionTest {
     private final IEstudianteRepository estudiantes = new EstudianteRepositorySQL();
     private final ISuscripcionRepository suscripciones = new SuscripcionRepositorySQL();
     private final IAsistenciaRepository asistencias = new AsistenciaRepositorySQL();
-    private final ICarrilRepository carriles = new CarrilRepositorySQL();
+    private final IHorarioRepository horarios = new HorarioRepositorySQL();
 
     @BeforeAll
     static void usarBaseEnMemoria() {
@@ -49,7 +49,7 @@ class RepositoriosH2IntegracionTest {
     void limpiar() throws Exception {
         try (Statement st = ConexionDB.getInstancia().getConexion().createStatement()) {
             st.execute("DELETE FROM paquetes");
-            st.execute("DELETE FROM carriles");
+            st.execute("DELETE FROM horarios");
             st.execute("DELETE FROM asistencias");
             st.execute("DELETE FROM suscripciones");
             st.execute("DELETE FROM estudiantes");
@@ -93,21 +93,37 @@ class RepositoriosH2IntegracionTest {
     }
 
     @Test
-    @DisplayName("Tabla carriles (PK y FK) || reservar (0,0) dos veces y para EST999 || la 2.a reserva y la de alumno inexistente lanzan RepositorioException")
-    void carrilesPkFk() {
-        carriles.guardar(new AsignacionCarril(0, 0, "EST001"));
-        assertThrows(RepositorioException.class, () -> carriles.guardar(new AsignacionCarril(0, 0, "EST002")));
-        assertThrows(RepositorioException.class, () -> carriles.guardar(new AsignacionCarril(1, 1, "EST999")));
-        assertEquals(1, carriles.contarPorEstudiante("EST001"));
-        carriles.eliminar(0, 0);
-        assertEquals(0, carriles.listarTodas().size());
+    @DisplayName("Horarios y MatrizHorarios || 7 alumnos piden lunes 07:00 (cupo 6); quitar uno; horario de alumno inexistente || 6 guardados y el 7.o CELDA_LLENA; al liberar entra; FK lanza RepositorioException")
+    void horariosConCupo() {
+        for (int i = 3; i <= 8; i++) {
+            estudiantes.guardar(new Estudiante(String.format("EST%03d", i), "N" + i, "A" + i, "9"));
+        }
+        HorarioService hs = new HorarioService(horarios);
+        boolean[][] lunes7 = new boolean[6][4];
+        lunes7[0][0] = true;
+        for (int i = 1; i <= 6; i++) {
+            assertEquals(HorarioService.Resultado.GUARDADO, hs.guardarHorario(String.format("EST%03d", i), lunes7).resultado());
+        }
+        HorarioService.Guardado lleno = hs.guardarHorario("EST007", lunes7);
+        assertEquals(HorarioService.Resultado.CELDA_LLENA, lleno.resultado());
+        assertEquals(0, lleno.dia());
+        assertTrue(new HorarioService(horarios).matriz().estaLlena(0, 0));       // recalculada desde la BD
+        assertEquals(HorarioService.Resultado.GUARDADO,                          // re-guardar el suyo no cuenta doble
+                hs.guardarHorario("EST001", lunes7).resultado());
+
+        hs.guardarHorario("EST002", new boolean[6][4]);                          // EST002 deja el turno
+        assertEquals(5, hs.matriz().ocupados(0, 0));
+        assertEquals(HorarioService.Resultado.GUARDADO, hs.guardarHorario("EST007", lunes7).resultado());
+        assertEquals(1, horarios.contarPorEstudiante("EST007"));
+        assertThrows(RepositorioException.class,
+                () -> horarios.reemplazarDe("EST999", new Horario[]{new Horario("EST999", 1, 1)}));
     }
 
     @Test
-    @DisplayName("Bug FK al eliminar estudiante || eliminar alumno con suscripcion CANCELADA / con asistencias / con carril / sin nada || TIENE_REGISTROS_ASOCIADOS x3 (sin excepcion) y ELIMINADO")
+    @DisplayName("Bug FK al eliminar estudiante || eliminar alumno con suscripcion CANCELADA / con asistencias / con horario / sin nada || TIENE_REGISTROS_ASOCIADOS x3 (sin excepcion) y ELIMINADO")
     void eliminarBloqueaPorRegistros() {
         SuscripcionService ss = new SuscripcionService(suscripciones);
-        EstudianteService es = new EstudianteService(estudiantes, ss, asistencias, carriles);
+        EstudianteService es = new EstudianteService(estudiantes, ss, asistencias, horarios);
 
         ss.abonar("EST001", 2);
         ss.cancelar("EST001");
@@ -119,7 +135,7 @@ class RepositoriosH2IntegracionTest {
         assertEquals(EstudianteService.ResultadoEliminacion.TIENE_REGISTROS_ASOCIADOS, es.eliminar(e3.getId()));
 
         Estudiante e4 = es.registrar("Camila", "Torres", "903");
-        carriles.guardar(new AsignacionCarril(2, 3, e4.getId()));
+        horarios.reemplazarDe(e4.getId(), new Horario[]{new Horario(e4.getId(), 2, 3)});
         assertEquals(EstudianteService.ResultadoEliminacion.TIENE_REGISTROS_ASOCIADOS, es.eliminar(e4.getId()));
 
         assertEquals(EstudianteService.ResultadoEliminacion.ELIMINADO, es.eliminar("EST002"));
@@ -130,7 +146,7 @@ class RepositoriosH2IntegracionTest {
     @DisplayName("Deshacer con PilaAcciones || eliminar EST002 y deshacer; registrar EST003 con suscripcion y deshacer || EST002 restaurado; el 2.o deshacer falla y la accion sigue en la pila")
     void deshacer() {
         SuscripcionService ss = new SuscripcionService(suscripciones);
-        EstudianteService es = new EstudianteService(estudiantes, ss, asistencias, carriles);
+        EstudianteService es = new EstudianteService(estudiantes, ss, asistencias, horarios);
         GestorDeshacer gestor = new GestorDeshacer();
 
         Estudiante e2 = es.buscarPorId("EST002");
@@ -261,7 +277,7 @@ class RepositoriosH2IntegracionTest {
     }
 
     @Test
-    @DisplayName("Servicios con estructuras (AVL, colas, listas, matriz) || abonar, cancelar, llegada + atencion en recepcion, reservar carril || AVL sincronizado, clase descontada, lista del dia e historial con 1 registro, matriz recargada")
+    @DisplayName("Servicios con estructuras (AVL, colas, listas) || abonar, cancelar, llegada + atencion en recepcion || AVL sincronizado, clase descontada, lista del dia e historial con 1 registro")
     void serviciosConEstructuras() {
         SuscripcionService ss = new SuscripcionService(suscripciones);
         AsistenciaService as = new AsistenciaService(asistencias, ss);
@@ -288,9 +304,5 @@ class RepositoriosH2IntegracionTest {
         assertEquals(EstadoSuscripcion.CANCELADA, ss.listarTodas()[1].getEstado());
         assertSame(ss.obtenerSuscripcion("EST001"), ss.listarTodas()[0]);   // inorden por codigo
 
-        CarrilService cs = new CarrilService(carriles);
-        assertEquals(CarrilService.ResultadoAsignacion.ASIGNADO, cs.asignar(4, 1, "EST001"));
-        assertEquals(CarrilService.ResultadoAsignacion.OCUPADO, cs.asignar(4, 1, "EST002"));
-        assertEquals("EST001", new CarrilService(carriles).matriz().consultar(4, 1));   // desde la BD
     }
 }
