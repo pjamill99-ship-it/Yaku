@@ -68,7 +68,7 @@ public class RecepcionPanel extends VBox {
             new TablaGrid.Columna("CÓDIGO", 100, false),
             new TablaGrid.Columna("LLEGÓ", 100, false),
             new TablaGrid.Columna("SALDO", 110, true),
-            new TablaGrid.Columna("TURNO HOY", 150, true)},
+            new TablaGrid.Columna("TURNO HOY", 190, true)},
             "La fila está vacía. Cuando llegue un alumno, búscalo y pulsa \"Llegó\".")
             .conCabecera("Fila de recepción (orden de llegada)");
 
@@ -166,9 +166,13 @@ public class RecepcionPanel extends VBox {
         if (turnos.length == 0) {
             return "sin turno hoy";
         }
-        StringBuilder sb = new StringBuilder("turno hoy: ");
+        if (turnos.length == 1) {
+            return "turno hoy: " + MatrizHorarios.NOMBRES_TURNOS[turnos[0]];
+        }
+        StringBuilder sb = new StringBuilder("turnos hoy: ");   // solo la hora de inicio
         for (int i = 0; i < turnos.length; i++) {
-            sb.append(i == 0 ? "" : ", ").append(MatrizHorarios.NOMBRES_TURNOS[turnos[i]]);
+            sb.append(i == 0 ? "" : i == turnos.length - 1 ? " y " : ", ")
+                    .append(MatrizHorarios.NOMBRES_TURNOS[turnos[i]], 0, 5);
         }
         return sb.toString();
     }

@@ -289,22 +289,47 @@ public class InicioVista extends VBox {
         HBox.setHgrow(esp, Priority.ALWAYS);
         Label conteo = new Label(String.valueOf(hoy.obtenerTamanio()));
         conteo.getStyleClass().add("grid-titlebar-count");
-        HBox head = new HBox(h, esp, conteo);
+        // "Ordenar por": reordena los NODOS de la lista enlazada del dia
+        // (ordenamiento por insercion propio, sin Comparator).
+        javafx.scene.control.ComboBox<AsistenciaService.Orden> orden = new javafx.scene.control.ComboBox<>();
+        orden.getItems().addAll(AsistenciaService.Orden.values());
+        orden.setValue(asistencias.ordenDelDia());
+        orden.setConverter(new javafx.util.StringConverter<>() {
+            @Override public String toString(AsistenciaService.Orden o) {
+                return o == null ? "" : switch (o) {
+                    case HORA -> "Hora";
+                    case ALUMNO -> "Alumno";
+                    case ID -> "N.º registro";
+                };
+            }
+            @Override public AsistenciaService.Orden fromString(String s) { return null; }
+        });
+        orden.setStyle("-fx-font-size:12px;");
+        HBox head = new HBox(10, h, esp, orden, conteo);
         head.getStyleClass().add("list-card-head");
         head.setAlignment(Pos.CENTER_LEFT);
 
-        VBox card = new VBox(head);
-        card.getStyleClass().add("list-card");
-
-        if (hoy.estaVacia()) {
-            card.getChildren().add(vacio("Aún no hay asistencias registradas hoy."));
-        } else {
-            // La lista enlazada ya esta ordenada por hora (insercion sobre nodos).
-            for (RegistroAsistencia a : hoy.recorrer()) {
-                Estudiante e = estudiantes.buscarPorId(a.getEstudianteId());
-                card.getChildren().add(filaAsistencia(e, a));
+        VBox filas = new VBox();
+        Runnable pintar = () -> {
+            filas.getChildren().clear();
+            if (hoy.estaVacia()) {
+                filas.getChildren().add(vacio("Aún no hay asistencias registradas hoy."));
+                return;
             }
-        }
+            for (RegistroAsistencia a : hoy.recorrer()) {   // recorrido de la cabeza a la cola
+                Estudiante e = estudiantes.buscarPorId(a.getEstudianteId());
+                filas.getChildren().add(filaAsistencia(e, a));
+            }
+        };
+        orden.valueProperty().addListener((o, ov, nv) -> {
+            if (nv != null) {
+                asistencias.ordenarDelDia(nv, estudiantes::claveOrdenAlumno);
+                pintar.run();
+            }
+        });
+        pintar.run();
+        VBox card = new VBox(head, filas);
+        card.getStyleClass().add("list-card");
         return card;
     }
 

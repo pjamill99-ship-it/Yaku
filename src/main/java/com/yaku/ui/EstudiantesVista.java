@@ -53,7 +53,7 @@ import java.util.Optional;
 public class EstudiantesVista extends VBox {
 
     // Anchos fijos de columna; ALUMNO y NIVEL son flexibles (crecen).
-    private static final double W_ID = 92, W_TEL = 108, W_SUS = 120, W_SALDO = 60, W_ACC = 268;
+    private static final double W_ID = 76, W_SUS = 118, W_SALDO = 50, W_ACC = 262;
 
     private final EstudianteService servicio;
     private final SuscripcionService suscripciones;
@@ -118,8 +118,10 @@ public class EstudiantesVista extends VBox {
         registrar.getStyleClass().add("btn-primary");
         registrar.setOnAction(e -> registrarEstudiante());
         Button exportar = new Button("Exportar padrón");
+        exportar.getStyleClass().add("btn-secondary");
         exportar.setOnAction(e -> exportarPadron());
         Button importar = new Button("Importar padrón");
+        importar.getStyleClass().add("btn-secondary");
         importar.setOnAction(e -> importarPadron());
 
         HBox fila = new HBox(10, textos, espaciador, exportar, importar, registrar);
@@ -157,8 +159,7 @@ public class EstudiantesVista extends VBox {
         HBox head = filaBase("grid-head");
         head.getChildren().addAll(
                 fijo(th("ID"), W_ID),
-                flex(th("ALUMNO")),
-                fijo(th("TELÉFONO"), W_TEL),
+                flex(th("ALUMNO / TELÉFONO")),
                 flex(th("NIVEL")),
                 fijo(th("SUSCRIPCIÓN"), W_SUS),
                 fijo(th("SALDO"), W_SALDO),
@@ -170,8 +171,11 @@ public class EstudiantesVista extends VBox {
         HBox fila = filaBase("grid-row");
 
         Region idCel = fijo(celda(e.getId(), "cell-id"), W_ID);
-        Region nomCel = flex(celda(e.getApellido() + ", " + e.getNombre(), "cell-name"));
-        Region telCel = fijo(celda(e.getTelefono(), "cell-mono"), W_TEL);
+        Label tel = celda(e.getTelefono(), "cell-mono");
+        tel.setStyle("-fx-font-size:11.5px; -fx-text-fill:#8a999d;");
+        VBox nomTel = new VBox(1, celda(e.getApellido() + ", " + e.getNombre(), "cell-name"), tel);
+        nomTel.setAlignment(Pos.CENTER_LEFT);
+        Region nomCel = flex(nomTel);
         Label nivel = celda(programas.nombreNivel(e.getNivelId()), null);
         if (e.getNivelId() == null) {
             nivel.setStyle("-fx-text-fill:#9aa5a8;");
@@ -199,7 +203,7 @@ public class EstudiantesVista extends VBox {
         accCel.setAlignment(Pos.CENTER_RIGHT);   // justify-content:flex-end del prototipo
         fijo(accCel, W_ACC);
 
-        fila.getChildren().addAll(idCel, nomCel, telCel, nivCel, susCel, saldo, accCel);
+        fila.getChildren().addAll(idCel, nomCel, nivCel, susCel, saldo, accCel);
         return fila;
     }
 

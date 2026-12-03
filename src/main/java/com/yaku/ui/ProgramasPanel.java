@@ -91,15 +91,18 @@ public class ProgramasPanel extends VBox {
         Button eliminar = TablaGrid.botonPill("Eliminar nivel", false);
         eliminar.setOnAction(e -> eliminarNivel());
 
-        HBox fila1 = new HBox(6, todos, reporte);
-        HBox fila2 = new HBox(6, conteoBtn);
-        HBox fila3 = new HBox(6, agregar, eliminar);
-        getChildren().addAll(cab, ayuda, vista, fila1, fila2, fila3);
+        for (Button b : new Button[]{todos, reporte, conteoBtn, agregar, eliminar}) {
+            b.setMaxWidth(Double.MAX_VALUE);
+        }
+        HBox.setHgrow(agregar, Priority.ALWAYS);
+        HBox.setHgrow(eliminar, Priority.ALWAYS);
+        HBox edicion = new HBox(6, agregar, eliminar);
+        getChildren().addAll(cab, ayuda, vista, todos, reporte, conteoBtn, edicion);
         setSpacing(10);
         setPadding(new Insets(16));
         getStyleClass().add("panel");
-        setPrefWidth(290);
-        setMinWidth(290);
+        setPrefWidth(260);
+        setMinWidth(260);
         refrescar();
     }
 
