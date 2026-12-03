@@ -16,7 +16,6 @@ import com.yaku.service.SuscripcionService;
 
 import java.util.List;
 import java.util.Scanner;
-import java.util.Set;
 
 public class ConsolaView {
 
@@ -282,11 +281,15 @@ public class ConsolaView {
             Suscripcion s = suscripcionService.obtenerSuscripcion(id);
             if (s != null) {
                 System.out.println(s);
-                Set<EstadoSuscripcion> siguientes = suscripcionService.siguientesEstados(s.getEstado());
-                if (siguientes.isEmpty()) {
+                EstadoSuscripcion[] siguientes = suscripcionService.siguientesEstados(s.getEstado());
+                if (siguientes.length == 0) {
                     System.out.println("Puede pasar a: (ningun estado)");
                 } else {
-                    System.out.println("Puede pasar a: " + siguientes);
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < siguientes.length; i++) {
+                        sb.append(i == 0 ? "" : ", ").append(siguientes[i]);
+                    }
+                    System.out.println("Puede pasar a: [" + sb + "]");
                 }
             } else {
                 System.out.println("El estudiante no tiene suscripcion registrada.");

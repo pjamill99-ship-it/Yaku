@@ -3,8 +3,6 @@ package com.yaku.service;
 import com.yaku.estructuras.GrafoDirigido;
 import com.yaku.model.EstadoSuscripcion;
 
-import java.util.Set;
-
 /**
  * Maquina de estados de una suscripcion, modelada como un grafo dirigido.
  *
@@ -23,7 +21,8 @@ import java.util.Set;
  */
 public class MaquinaEstadosSuscripcion {
 
-    private final GrafoDirigido<EstadoSuscripcion> transiciones = new GrafoDirigido<>();
+    private final GrafoDirigido<EstadoSuscripcion> transiciones =
+            new GrafoDirigido<>(EstadoSuscripcion[]::new);
 
     public MaquinaEstadosSuscripcion() {
         for (EstadoSuscripcion estado : EstadoSuscripcion.values()) {
@@ -45,7 +44,17 @@ public class MaquinaEstadosSuscripcion {
     }
 
     /** Estados a los que se puede pasar directamente desde {@code estado}. */
-    public Set<EstadoSuscripcion> siguientes(EstadoSuscripcion estado) {
+    public EstadoSuscripcion[] siguientes(EstadoSuscripcion estado) {
         return transiciones.adyacentes(estado);
+    }
+
+    /** Estados alcanzables (en uno o mas pasos) desde {@code estado}, por BFS. */
+    public EstadoSuscripcion[] alcanzablesDesde(EstadoSuscripcion estado) {
+        return transiciones.alcanzablesDesde(estado);
+    }
+
+    /** Todos los estados (vertices del grafo). */
+    public EstadoSuscripcion[] estados() {
+        return transiciones.vertices();
     }
 }

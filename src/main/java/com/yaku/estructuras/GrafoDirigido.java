@@ -1,91 +1,217 @@
 package com.yaku.estructuras;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Queue;
-import java.util.Set;
+import java.util.function.IntFunction;
 
 /**
- * Grafo dirigido generico, representado con listas de adyacencia.
+ * GRAFO DIRIGIDO generico representado con LISTAS DE ADYACENCIA hechas con
+ * nodos propios (sin {@code Map}, {@code Set} ni {@code List}).
  *
- * Implementacion propia para el curso de Algoritmos y Estructuras de Datos.
- * Cada vertice apunta a un conjunto de vertices destino (sus aristas salientes).
- * Ofrece consulta de aristas/adyacentes y un recorrido en anchura (BFS) para
- * calcular los vertices alcanzables desde uno dado.
+ * <pre>
+ *  vertices:  [ACTIVA]──▶[AGOTADA]──▶[CANCELADA]──▶null      (lista de vertices)
+ *                │            │             │
+ *   aristas:  AGOTADA      ACTIVA         ACTIVA              (lista de adyacencia
+ *             CANCELADA    CANCELADA                           de cada vertice)
+ * </pre>
+ *
+ * <ul>
+ *   <li>Los vertices forman una lista enlazada en orden de insercion; cada uno
+ *       recibe un indice 0..V-1 que se usa para marcar visitados en el BFS.</li>
+ *   <li>Cada vertice tiene su propia lista enlazada de aristas salientes
+ *       (cada arista apunta al nodo del vertice destino).</li>
+ * </ul>
+ *
+ * <p>Complejidad (V = vertices, E = aristas): buscar un vertice O(V);
+ * agregarArista / existeArista O(V + grado); adyacentes O(V + grado);
+ * BFS {@link #alcanzablesDesde} O(V + E) usando la cola propia
+ * {@link ColaRecepcion}.</p>
+ *
+ * <p>En Yaku es el grafo de transiciones de {@code MaquinaEstadosSuscripcion}.</p>
+ *
+ * @param <T> tipo de los vertices (se comparan con {@code equals}).
  */
 public class GrafoDirigido<T> {
 
-    /** vertice -> destinos de sus aristas salientes. Orden de insercion preservado. */
-    private final Map<T, Set<T>> adyacencia = new LinkedHashMap<>();
+    /** Vertice: su valor, su indice, su lista de aristas y el siguiente vertice. */
+    private static final class NodoVertice<T> {
+        final T valor;
+        final int indice;
+        NodoArista<T> primeraArista;
+        NodoArista<T> ultimaArista;
+        int grado;
+        NodoVertice<T> siguiente;
 
-    /** Agrega un vertice aislado si aun no existe. */
-    public void agregarVertice(T vertice) {
-        adyacencia.putIfAbsent(vertice, new LinkedHashSet<>());
-    }
-
-    /** Agrega una arista dirigida origen -> destino (crea los vertices si faltan). */
-    public void agregarArista(T origen, T destino) {
-        agregarVertice(origen);
-        agregarVertice(destino);
-        adyacencia.get(origen).add(destino);
-    }
-
-    /** @return true si existe la arista dirigida origen -> destino. */
-    public boolean existeArista(T origen, T destino) {
-        Set<T> destinos = adyacencia.get(origen);
-        return destinos != null && destinos.contains(destino);
-    }
-
-    /** Vertices destino directamente alcanzables desde {@code origen} (solo lectura). */
-    public Set<T> adyacentes(T origen) {
-        return Collections.unmodifiableSet(
-                adyacencia.getOrDefault(origen, Collections.emptySet()));
-    }
-
-    /** Todos los vertices del grafo (solo lectura). */
-    public Set<T> vertices() {
-        return Collections.unmodifiableSet(adyacencia.keySet());
-    }
-
-    public int cantidadVertices() {
-        return adyacencia.size();
-    }
-
-    public int cantidadAristas() {
-        int total = 0;
-        for (Set<T> destinos : adyacencia.values()) {
-            total += destinos.size();
+        NodoVertice(T valor, int indice) {
+            this.valor = valor;
+            this.indice = indice;
         }
-        return total;
+    }
+
+    /** Arista saliente: referencia al vertice destino y a la siguiente arista. */
+    private static final class NodoArista<T> {
+        final NodoVertice<T> destino;
+        NodoArista<T> siguiente;
+
+        NodoArista(NodoVertice<T> destino) {
+            this.destino = destino;
+        }
+    }
+
+    private final IntFunction<T[]> fabrica;
+    private NodoVertice<T> primerVertice;
+    private NodoVertice<T> ultimoVertice;
+    private int cantidadVertices;
+    private int cantidadAristas;
+
+    /**
+     * @param fabrica crea arreglos del tipo de los vertices (p. ej.
+     *                {@code EstadoSuscripcion[]::new}); se usa para devolver
+     *                adyacentes, vertices y recorridos como arreglos propios.
+     */
+    public GrafoDirigido(IntFunction<T[]> fabrica) {
+        this.fabrica = fabrica;
+    }
+
+    /** Busqueda secuencial del vertice en la lista de vertices. O(V). */
+    private NodoVertice<T> buscar(T valor) {
+        for (NodoVertice<T> v = primerVertice; v != null; v = v.siguiente) {
+            if (v.valor.equals(valor)) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    /** Agrega un vertice aislado si aun no existe (al final de la lista). O(V). */
+    public void agregarVertice(T vertice) {
+        obtenerOCrear(vertice);
+    }
+
+    private NodoVertice<T> obtenerOCrear(T valor) {
+        if (valor == null) {
+            throw new IllegalArgumentException("El vertice no puede ser null");
+        }
+        NodoVertice<T> v = buscar(valor);
+        if (v == null) {
+            v = new NodoVertice<>(valor, cantidadVertices);
+            if (primerVertice == null) {
+                primerVertice = v;
+            } else {
+                ultimoVertice.siguiente = v;
+            }
+            ultimoVertice = v;
+            cantidadVertices++;
+        }
+        return v;
     }
 
     /**
-     * Recorrido en anchura (BFS) desde {@code origen}. Devuelve los vertices
-     * alcanzables (sin incluir el propio origen), en el orden en que se visitan.
+     * Agrega la arista dirigida origen → destino (crea los vertices si faltan).
+     * Si la arista ya existe no se duplica. La arista se enlaza al final de la
+     * lista de adyacencia del origen para conservar el orden de insercion.
      */
-    public List<T> alcanzablesDesde(T origen) {
-        List<T> visitados = new ArrayList<>();
-        if (!adyacencia.containsKey(origen)) {
-            return visitados;
+    public void agregarArista(T origen, T destino) {
+        NodoVertice<T> o = obtenerOCrear(origen);
+        NodoVertice<T> d = obtenerOCrear(destino);
+        for (NodoArista<T> a = o.primeraArista; a != null; a = a.siguiente) {
+            if (a.destino == d) {
+                return;
+            }
         }
-        Set<T> marcados = new LinkedHashSet<>();
-        Queue<T> cola = new ArrayDeque<>();
-        marcados.add(origen);
-        cola.add(origen);
-        while (!cola.isEmpty()) {
-            T actual = cola.poll();
-            for (T vecino : adyacencia.get(actual)) {
-                if (marcados.add(vecino)) {
-                    visitados.add(vecino);
-                    cola.add(vecino);
+        NodoArista<T> nueva = new NodoArista<>(d);
+        if (o.primeraArista == null) {
+            o.primeraArista = nueva;
+        } else {
+            o.ultimaArista.siguiente = nueva;
+        }
+        o.ultimaArista = nueva;
+        o.grado++;
+        cantidadAristas++;
+    }
+
+    /** @return true si existe la arista dirigida origen → destino. */
+    public boolean existeArista(T origen, T destino) {
+        NodoVertice<T> o = buscar(origen);
+        if (o == null) {
+            return false;
+        }
+        for (NodoArista<T> a = o.primeraArista; a != null; a = a.siguiente) {
+            if (a.destino.valor.equals(destino)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Vertices destino directamente alcanzables desde {@code origen} (copia en arreglo). */
+    public T[] adyacentes(T origen) {
+        NodoVertice<T> o = buscar(origen);
+        if (o == null) {
+            return fabrica.apply(0);
+        }
+        T[] resultado = fabrica.apply(o.grado);
+        int i = 0;
+        for (NodoArista<T> a = o.primeraArista; a != null; a = a.siguiente) {
+            resultado[i++] = a.destino.valor;
+        }
+        return resultado;
+    }
+
+    /** Todos los vertices, en orden de insercion (copia en arreglo). */
+    public T[] vertices() {
+        T[] resultado = fabrica.apply(cantidadVertices);
+        int i = 0;
+        for (NodoVertice<T> v = primerVertice; v != null; v = v.siguiente) {
+            resultado[i++] = v.valor;
+        }
+        return resultado;
+    }
+
+    public int cantidadVertices() {
+        return cantidadVertices;
+    }
+
+    public int cantidadAristas() {
+        return cantidadAristas;
+    }
+
+    /**
+     * Recorrido en ANCHURA (BFS) desde {@code origen}. Devuelve los vertices
+     * alcanzables (sin incluir el propio origen) en el orden en que se visitan.
+     *
+     * Algoritmo: se marca el origen y se encola. Mientras la cola no este
+     * vacia se desencola un vertice y se recorre su lista de adyacencia; cada
+     * vecino no marcado se marca, se agrega al resultado y se encola. Los
+     * visitados se marcan en un {@code boolean[]} indexado por el indice del
+     * vertice (O(1) por consulta). O(V + E).
+     */
+    public T[] alcanzablesDesde(T origen) {
+        NodoVertice<T> inicio = buscar(origen);
+        if (inicio == null) {
+            return fabrica.apply(0);
+        }
+        boolean[] marcado = new boolean[cantidadVertices];
+        T[] visitados = fabrica.apply(cantidadVertices);
+        int cantidad = 0;
+
+        ColaRecepcion<NodoVertice<T>> cola = new ColaRecepcion<>();
+        marcado[inicio.indice] = true;
+        cola.enqueue(inicio);
+        while (!cola.estaVacia()) {
+            NodoVertice<T> actual = cola.dequeue();
+            for (NodoArista<T> a = actual.primeraArista; a != null; a = a.siguiente) {
+                NodoVertice<T> vecino = a.destino;
+                if (!marcado[vecino.indice]) {
+                    marcado[vecino.indice] = true;
+                    visitados[cantidad++] = vecino.valor;
+                    cola.enqueue(vecino);
                 }
             }
         }
-        return visitados;
+        // Se recorta el arreglo al numero real de visitados (copia manual).
+        T[] resultado = fabrica.apply(cantidad);
+        for (int i = 0; i < cantidad; i++) {
+            resultado[i] = visitados[i];
+        }
+        return resultado;
     }
 }

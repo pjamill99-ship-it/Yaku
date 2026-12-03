@@ -9,7 +9,6 @@ import com.yaku.repository.ISuscripcionRepository;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Reglas de negocio de las suscripciones (saldo de clases prepagadas).
@@ -146,8 +145,13 @@ public class SuscripcionService {
     }
 
     /** Estados a los que puede pasar la suscripcion desde su estado actual. */
-    public Set<EstadoSuscripcion> siguientesEstados(EstadoSuscripcion estado) {
+    public EstadoSuscripcion[] siguientesEstados(EstadoSuscripcion estado) {
         return maquina.siguientes(estado);
+    }
+
+    /** Maquina de estados (grafo dirigido), para mostrarla en la vista de estructuras. */
+    public MaquinaEstadosSuscripcion maquinaEstados() {
+        return maquina;
     }
 
     /**
