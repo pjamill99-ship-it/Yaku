@@ -48,9 +48,8 @@
                 <configuration>
                     <archive>
                         <manifest>
-                            <!-- El jar abre la GUI. Launcher invoca a com.yaku.ui.AppFX
-                                 (evita el error "faltan componentes de JavaFX" del jar). -->
-                            <mainClass>com.yaku.Launcher</mainClass>
+                            <!-- El jar abre la interfaz grafica. -->
+                            <mainClass>com.yaku.ui.AppFX</mainClass>
                             <addClasspath>true</addClasspath>
                             <classpathPrefix>libs/</classpathPrefix>
                         </manifest>

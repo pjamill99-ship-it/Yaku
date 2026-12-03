@@ -59,7 +59,7 @@ public class AppFX extends Application {
     private final ScrollPane areaContenido = new ScrollPane();
     /** Pestanas de la barra superior y sus botones (arreglos paralelos). */
     private static final String[] PANTALLAS =
-            {"Inicio", "Estudiantes", "Suscripciones", "Asistencias", "Historial", "Estructuras"};
+            {"Inicio", "Estudiantes", "Suscripciones", "Asistencias", "Historial"};
     private final Button[] botonesNav = new Button[PANTALLAS.length];
 
     @Override
@@ -178,7 +178,6 @@ public class AppFX extends Application {
             case "Suscripciones" -> new SuscripcionesVista(estudianteService, suscripcionService);
             case "Asistencias" -> new AsistenciasVista(estudianteService, suscripcionService, asistenciaService, carrilService);
             case "Historial" -> new HistorialVista(gestorDeshacer);
-            case "Estructuras" -> new EstructurasVista(programaService, suscripcionService, estudianteService);
             default -> placeholder(pantalla);
         };
     }
