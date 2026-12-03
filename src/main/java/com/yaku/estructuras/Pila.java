@@ -1,7 +1,6 @@
 package com.yaku.estructuras;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.function.IntFunction;
 
 /**
  * Pila (LIFO) generica de implementacion propia, respaldada por una lista
@@ -15,8 +14,9 @@ import java.util.List;
  *   <li>{@link #cima} — mira la cima sin sacarla.</li>
  * </ul>
  *
- * En Yaku se usa para el historial de "deshacer": cada accion reversible se
- * apila y la ultima en entrar es la primera en poder deshacerse.
+ * En Yaku se usa (a traves de {@link PilaAcciones}) para el historial de
+ * "deshacer": cada accion reversible se apila y la ultima en entrar es la
+ * primera en poder deshacerse.
  */
 public class Pila<T> {
 
@@ -73,17 +73,22 @@ public class Pila<T> {
     }
 
     /**
-     * Devuelve los elementos de la cima hacia el fondo, sin modificar la pila.
-     * Es solo para inspeccion/visualizacion (ej. mostrar el historial); no
-     * altera la semantica LIFO.
+     * Devuelve los elementos de la cima hacia el fondo en un ARREGLO propio,
+     * sin modificar la pila (no usa ArrayList). Es solo para inspeccion o
+     * visualizacion (ej. mostrar el historial); no altera la semantica LIFO.
+     *
+     * Algoritmo: como el tamanio se conoce, se crea el arreglo exacto con
+     * {@code fabrica} (p. ej. {@code Comando[]::new}) y se recorre la cadena de
+     * nodos desde la cima copiando cada valor. O(n).
+     *
+     * @param fabrica crea un arreglo del tipo de los elementos y la longitud dada.
      */
-    public List<T> aLista() {
-        List<T> lista = new ArrayList<>();
-        Nodo n = cima;
-        while (n != null) {
-            lista.add(n.valor);
-            n = n.siguiente;
+    public T[] aLista(IntFunction<T[]> fabrica) {
+        T[] arreglo = fabrica.apply(tamano);
+        int i = 0;
+        for (Nodo n = cima; n != null; n = n.siguiente) {
+            arreglo[i++] = n.valor;
         }
-        return lista;
+        return arreglo;
     }
 }

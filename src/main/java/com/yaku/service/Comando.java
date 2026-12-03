@@ -36,4 +36,10 @@ public final class Comando {
     public LocalDateTime momento() {
         return momento;
     }
+
+    /** La descripcion; es lo que muestra {@code PilaAcciones.visualizar()}. */
+    @Override
+    public String toString() {
+        return descripcion;
+    }
 }
