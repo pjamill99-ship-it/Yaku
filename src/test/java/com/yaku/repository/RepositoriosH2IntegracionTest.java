@@ -233,6 +233,34 @@ class RepositoriosH2IntegracionTest {
     }
 
     @Test
+    @DisplayName("Deshacer abonos con la pila || abono que crea la suscripcion; recarga de una AGOTADA; abono ya usado || se elimina la suscripcion; vuelve a AGOTADA con 0; IllegalStateException y la accion queda en la pila")
+    void deshacerAbonos() {
+        SuscripcionService ss = new SuscripcionService(suscripciones);
+        AsistenciaService as = new AsistenciaService(asistencias, ss);
+        GestorDeshacer gestor = new GestorDeshacer();
+
+        SuscripcionService.Abono nuevo = ss.registrarAbono("EST001", 12);
+        gestor.registrar(new Comando("Abono EST001", () -> ss.deshacerAbono(nuevo)));
+        assertEquals("Abono EST001", gestor.descripcionPendiente());   // peek
+        gestor.deshacer();
+        assertNull(ss.obtenerSuscripcion("EST001"));
+        assertNull(suscripciones.buscarPorEstudiante("EST001"));
+
+        ss.abonar("EST002", 1);
+        as.registrar("EST002");                                       // queda AGOTADA
+        SuscripcionService.Abono recarga = ss.registrarAbono("EST002", 5);
+        ss.deshacerAbono(recarga);
+        assertSame(EstadoSuscripcion.AGOTADA, ss.obtenerSuscripcion("EST002").getEstado());
+        assertEquals(0, suscripciones.buscarPorEstudiante("EST002").getClasesRestantes());
+
+        SuscripcionService.Abono usado = ss.registrarAbono("EST002", 1);
+        gestor.registrar(new Comando("Abono EST002", () -> ss.deshacerAbono(usado)));
+        as.registrar("EST002");
+        assertThrows(IllegalStateException.class, gestor::deshacer);
+        assertEquals(1, gestor.cantidad());
+    }
+
+    @Test
     @DisplayName("Servicios con estructuras (AVL, colas, listas, matriz) || abonar, cancelar, llegada + atencion en recepcion, reservar carril || AVL sincronizado, clase descontada, lista del dia e historial con 1 registro, matriz recargada")
     void serviciosConEstructuras() {
         SuscripcionService ss = new SuscripcionService(suscripciones);

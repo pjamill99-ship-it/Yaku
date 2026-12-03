@@ -275,7 +275,10 @@ public class ConsolaView {
                 return;
             }
 
-            Suscripcion s = suscripcionService.abonar(id, elegido.clases());
+            SuscripcionService.Abono abono = suscripcionService.registrarAbono(id, elegido.clases());
+            gestorDeshacer.registrar(new Comando("Abono de " + elegido.clases() + " clases a " + id,
+                    () -> suscripcionService.deshacerAbono(abono)));
+            Suscripcion s = abono.suscripcion();
             System.out.printf("Abonadas %d clases (%s, S/ %.2f). Saldo actual: %d clases.%n",
                     elegido.clases(), elegido.nombre(), elegido.precio(), s.getClasesRestantes());
         } catch (RepositorioException e) {

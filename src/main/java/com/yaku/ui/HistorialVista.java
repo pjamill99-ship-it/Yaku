@@ -20,13 +20,20 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 /**
- * Modulo "Historial": pone en evidencia la {@code PilaAcciones} (LIFO) de
- * acciones (rediseno Claude Design). Arriba se muestra el contenido de la pila
- * en una linea ({@code visualizar()}: cima → fondo) junto a su tamanio. Cada accion es una tarjeta; la cima (proxima a deshacer) se
- * resalta con un borde verde y una etiqueta. El boton opera sobre la CIMA.
+ * Modulo "Historial": el deshacer de la academia sobre la
+ * {@code PilaAcciones} (LIFO) de {@code GestorDeshacer}.
  *
- * Alcance: solo acciones de estudiante (registrar/editar/eliminar). Abonos,
- * asistencias y cancelaciones NO son deshacibles.
+ * Arriba se muestra el contenido de la pila ({@code visualizar()}: cima →
+ * fondo), su tamanio y la "Proxima a deshacer" (consulta de la cima con
+ * {@code peek()}). Cada accion es una tarjeta; la cima se resalta. El boton
+ * Deshacer revierte la cima y la saca de la pila ({@code pop()}).
+ *
+ * Por que una pila: deshacer siempre revierte la accion MAS RECIENTE primero
+ * (la ultima en entrar es la primera en salir).
+ *
+ * Acciones deshacibles: registrar, editar y eliminar alumnos, abonar clases,
+ * anular asistencias y los cambios del catalogo de paquetes. La cancelacion
+ * de una suscripcion no es deshacible (anula el saldo).
  */
 public class HistorialVista extends VBox {
 
@@ -38,6 +45,7 @@ public class HistorialVista extends VBox {
     private final VBox listaCards = new VBox(9);
     private final Label contenidoPila = new Label();
     private final Label tamanioPila = new Label();
+    private final Label proxima = new Label();
     private final Button deshacer = new Button("↶ Deshacer la última acción");
 
     public HistorialVista(GestorDeshacer gestor) {
@@ -85,7 +93,9 @@ public class HistorialVista extends VBox {
         cab.setAlignment(Pos.CENTER_LEFT);
         contenidoPila.getStyleClass().add("salida-recorrido");
         contenidoPila.setMaxWidth(Double.MAX_VALUE);
-        VBox panel = new VBox(10, cab, contenidoPila);
+        proxima.getStyleClass().add("muted");
+        proxima.setStyle("-fx-font-size:13.5px;");
+        VBox panel = new VBox(10, cab, proxima, contenidoPila);
         panel.getStyleClass().add("panel");
         panel.setMaxWidth(640);
         return panel;
@@ -96,6 +106,8 @@ public class HistorialVista extends VBox {
         listaCards.getChildren().clear();
         contenidoPila.setText(gestor.visualizar());
         tamanioPila.setText("tamaño: " + gestor.cantidad());
+        String cima = gestor.descripcionPendiente();   // peek()
+        proxima.setText(cima == null ? "Próxima a deshacer: (ninguna)" : "Próxima a deshacer: " + cima);
 
         if (acciones.length == 0) {
             Label vacio = new Label("La pila está vacía: no hay acciones para deshacer.");

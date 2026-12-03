@@ -37,4 +37,7 @@ public interface ISuscripcionRepository {
 
     /** Persiste los cambios de saldo/estado de una suscripcion existente. */
     void actualizar(Suscripcion suscripcion);
+
+    /** Elimina la suscripcion con ese id (solo para deshacer su creacion). */
+    void eliminar(int id);
 }

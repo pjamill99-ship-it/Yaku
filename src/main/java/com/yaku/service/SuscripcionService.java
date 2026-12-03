@@ -29,6 +29,13 @@ public class SuscripcionService {
     /** Desenlaces posibles de una cancelacion; el texto lo pone la vista. */
     public enum ResultadoCancelacion { CANCELADA, NO_EXISTE, YA_CANCELADA }
 
+    /**
+     * Abono realizado, con lo necesario para deshacerlo: si la suscripcion se
+     * creo con este abono y el estado que tenia antes.
+     */
+    public record Abono(Suscripcion suscripcion, boolean creada, EstadoSuscripcion estadoAnterior,
+                        int clasesAbonadas) {}
+
     /** Umbral de clases por debajo del cual una suscripcion se considera con saldo bajo. */
     public static final int UMBRAL_SALDO_BAJO = 3;
 
@@ -96,8 +103,21 @@ public class SuscripcionService {
      * (o reactivandola si estaba agotada/cancelada). Devuelve la suscripcion actualizada.
      */
     public Suscripcion abonar(String estudianteId, int clases) {
+        return registrarAbono(estudianteId, clases).suscripcion();
+    }
+
+    /**
+     * Igual que {@link #abonar}, pero devuelve el {@link Abono} para que la
+     * vista apile su reversion en el deshacer.
+     */
+    public Abono registrarAbono(String estudianteId, int clases) {
+        if (clases <= 0) {
+            throw new IllegalArgumentException("Se debe abonar al menos una clase");
+        }
         Suscripcion s = indiceSaldos.buscar(estudianteId);
-        if (s == null) {
+        boolean creada = s == null;
+        EstadoSuscripcion anterior = creada ? null : s.getEstado();
+        if (creada) {
             s = new Suscripcion(0, estudianteId, clases, LocalDate.now(), EstadoSuscripcion.ACTIVA);
             repositorio.guardar(s);          // asigna el id generado
         } else {
@@ -106,7 +126,36 @@ public class SuscripcionService {
             repositorio.actualizar(s);
         }
         sincronizar(s);
-        return s;
+        return new Abono(s, creada, anterior, clases);
+    }
+
+    /**
+     * Deshace un abono: resta las clases abonadas y, si el saldo vuelve a 0,
+     * restaura el estado previo (AGOTADA o CANCELADA). Si la suscripcion se
+     * habia creado con ese abono, se elimina (de la BD y del AVL).
+     * @throws IllegalStateException si ya se usaron clases de ese abono.
+     */
+    public void deshacerAbono(Abono abono) {
+        Suscripcion s = indiceSaldos.buscar(abono.suscripcion().getEstudianteId());
+        if (s == null) {
+            return;
+        }
+        int saldo = s.getClasesRestantes() - abono.clasesAbonadas();
+        if (saldo < 0) {
+            throw new IllegalStateException("No se puede deshacer el abono de " + s.getEstudianteId()
+                    + ": ya se usaron clases de ese abono (saldo actual " + s.getClasesRestantes() + ").");
+        }
+        if (abono.creada() && saldo == 0) {
+            repositorio.eliminar(s.getId());
+            indiceSaldos.eliminar(s.getEstudianteId());
+            return;
+        }
+        s.setClasesRestantes(saldo);
+        if (saldo == 0 && abono.estadoAnterior() != null) {
+            cambiarEstado(s, abono.estadoAnterior());
+        }
+        repositorio.actualizar(s);
+        sincronizar(s);
     }
 
     /**

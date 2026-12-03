@@ -88,6 +88,16 @@ public class SuscripcionRepositorySQL implements ISuscripcionRepository {
         }
     }
 
+    @Override
+    public void eliminar(int id) {
+        try (PreparedStatement ps = conexion().prepareStatement("DELETE FROM suscripciones WHERE id = ?")) {
+            ps.setInt(1, id);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new RepositorioException("No se pudo eliminar la suscripcion", e);
+        }
+    }
+
     private Suscripcion mapear(ResultSet rs) throws SQLException {
         return new Suscripcion(
                 rs.getInt("id"),

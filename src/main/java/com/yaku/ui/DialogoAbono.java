@@ -5,6 +5,7 @@ import com.yaku.model.Estudiante;
 import com.yaku.model.Paquete;
 import com.yaku.model.Suscripcion;
 import com.yaku.service.CatalogoService;
+import com.yaku.service.Comando;
 import com.yaku.service.EstudianteService;
 import com.yaku.service.GestorDeshacer;
 import com.yaku.service.SuscripcionService;
@@ -156,7 +157,10 @@ public final class DialogoAbono {
                 return false;
             }
         }
-        Suscripcion s = suscripciones.abonar(alumno.getId(), elegido.clases());
+        SuscripcionService.Abono abono = suscripciones.registrarAbono(alumno.getId(), elegido.clases());
+        gestor.registrar(new Comando("Abono de " + elegido.clases() + " clases a " + alumno.getId(),
+                () -> suscripciones.deshacerAbono(abono)));
+        Suscripcion s = abono.suscripcion();
         alerta(Alert.AlertType.INFORMATION, "Clases abonadas",
                 alumno.getNombre() + " " + alumno.getApellido() + ": +" + elegido.clases() + " clases ("
                         + elegido.nombre() + "). Saldo actual: " + s.getClasesRestantes() + " clases.");
