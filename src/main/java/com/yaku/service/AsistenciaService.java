@@ -1,5 +1,6 @@
 package com.yaku.service;
 
+import com.yaku.estructuras.ColaRecepcion;
 import com.yaku.estructuras.ListaDobleHistorial;
 import com.yaku.estructuras.ListaEnlazadaAsistencias;
 import com.yaku.model.RegistroAsistencia;
@@ -26,6 +27,18 @@ public class AsistenciaService {
     public record Registro(Resultado resultado, RegistroAsistencia asistencia,
                            int clasesRestantes, boolean agotada) {}
 
+    /** Un alumno esperando en la fila de recepcion y la hora en que llego. */
+    public record Llegada(String estudianteId, LocalTime hora) {}
+
+    /** Desenlaces de la llegada de un alumno a la recepcion. */
+    public enum ResultadoLlegada { EN_COLA, YA_EN_COLA }
+
+    /** Resultado de atender al siguiente de la fila: a quien y que paso al registrarlo. */
+    public record Atencion(Llegada llegada, Registro registro) {}
+
+    /** Fila de espera de la recepcion (cola FIFO propia). Vive mientras dure la sesion. */
+    private final ColaRecepcion<Llegada> filaRecepcion = new ColaRecepcion<>();
+
     private final IAsistenciaRepository repositorio;
     private final SuscripcionService suscripcionService;
 
@@ -50,6 +63,44 @@ public class AsistenciaService {
         // Solo tras guardar con exito se consume la clase.
         boolean agotada = suscripcionService.registrarUsoClase(activa);
         return new Registro(Resultado.REGISTRADA, asistencia, activa.getClasesRestantes(), agotada);
+    }
+
+    // ---- Recepcion (cola FIFO) ----------------------------------------------
+
+    /**
+     * "Llega alumno": lo encola al final de la fila de espera (enqueue), salvo
+     * que ya este esperando (busqueda secuencial en la cola).
+     */
+    public ResultadoLlegada llegaAlumno(String estudianteId) {
+        if (filaRecepcion.contiene(l -> l.estudianteId().equals(estudianteId))) {
+            return ResultadoLlegada.YA_EN_COLA;
+        }
+        filaRecepcion.enqueue(new Llegada(estudianteId, LocalTime.now().withNano(0)));
+        return ResultadoLlegada.EN_COLA;
+    }
+
+    /**
+     * "Atender siguiente": desencola al primero de la fila (dequeue) y registra
+     * su asistencia con {@link #registrar}, que valida la suscripcion y
+     * descuenta una clase.
+     * @return la atencion realizada, o null si no hay nadie esperando.
+     */
+    public Atencion atenderSiguiente() {
+        if (filaRecepcion.estaVacia()) {
+            return null;
+        }
+        Llegada llegada = filaRecepcion.dequeue();
+        return new Atencion(llegada, registrar(llegada.estudianteId()));
+    }
+
+    /** Alumnos en espera, del frente al final (no modifica la cola). */
+    public Llegada[] filaDeEspera() {
+        return filaRecepcion.recorrer(Llegada[]::new);
+    }
+
+    /** Cantidad de alumnos esperando. */
+    public int enEspera() {
+        return filaRecepcion.tamanio();
     }
 
     /**
