@@ -1,5 +1,6 @@
 package com.yaku.ui;
 
+import com.yaku.estructuras.ColaPrioridadRenovaciones;
 import com.yaku.estructuras.ListaEnlazadaAsistencias;
 import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Estudiante;
@@ -21,8 +22,6 @@ import javafx.scene.layout.VBox;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
@@ -56,22 +55,29 @@ public class InicioVista extends VBox {
         this.navegar = navegar;
 
         // Datos agregados
-        List<Estudiante> alumnos = estudiantes.listarTodos();
-        List<Suscripcion> subs = suscripciones.listarTodas();
+        int totalAlumnos = estudiantes.cantidad();
         ListaEnlazadaAsistencias hoy = asistencias.listarDelDia();
-        int activas = (int) subs.stream().filter(s -> s.getEstado() == EstadoSuscripcion.ACTIVA).count();
-        int agotadas = (int) subs.stream().filter(s -> s.getEstado() == EstadoSuscripcion.AGOTADA).count();
-        int canceladas = (int) subs.stream().filter(s -> s.getEstado() == EstadoSuscripcion.CANCELADA).count();
-        int sinSusc = Math.max(0, alumnos.size() - subs.size());
-        List<Suscripcion> porRenovar = suscripciones.listarConSaldoBajo();
+        // Conteo por estado con un unico recorrido (sin streams).
+        int activas = 0, agotadas = 0, canceladas = 0, totalSubs = 0;
+        for (Suscripcion s : suscripciones.listarTodas()) {
+            totalSubs++;
+            switch (s.getEstado()) {
+                case ACTIVA -> activas++;
+                case AGOTADA -> agotadas++;
+                case CANCELADA -> canceladas++;
+            }
+        }
+        int sinSusc = Math.max(0, totalAlumnos - totalSubs);
+        // Cola de prioridad (min-heap): sale primero quien tiene menos clases.
+        ColaPrioridadRenovaciones porRenovar = suscripciones.listarConSaldoBajo();
 
         setSpacing(0);
         VBox.setVgrow(this, Priority.NEVER);
 
         HBox encabezado = construirEncabezado();
-        Region metricas = construirMetricas(alumnos.size(), activas, hoy.obtenerTamanio(), porRenovar.size());
+        Region metricas = construirMetricas(totalAlumnos, activas, hoy.obtenerTamanio(), porRenovar.tamanio());
         HBox columnas = construirColumnas(porRenovar, hoy);
-        Region distribucion = construirDistribucion(alumnos.size(), activas, agotadas, canceladas, sinSusc);
+        Region distribucion = construirDistribucion(totalAlumnos, activas, agotadas, canceladas, sinSusc);
 
         getChildren().addAll(encabezado, metricas, columnas, distribucion);
         VBox.setMargin(encabezado, new Insets(0, 0, 22, 0));
@@ -164,7 +170,7 @@ public class InicioVista extends VBox {
 
     // ---- Columnas (por renovar / asistencias de hoy) -----------------------
 
-    private HBox construirColumnas(List<Suscripcion> porRenovar, ListaEnlazadaAsistencias hoy) {
+    private HBox construirColumnas(ColaPrioridadRenovaciones porRenovar, ListaEnlazadaAsistencias hoy) {
         VBox izq = construirPorRenovar(porRenovar);
         VBox der = construirAsistenciasHoy(hoy);
         HBox.setHgrow(izq, Priority.ALWAYS);
@@ -174,10 +180,10 @@ public class InicioVista extends VBox {
         return new HBox(16, izq, der);
     }
 
-    private VBox construirPorRenovar(List<Suscripcion> porRenovar) {
+    private VBox construirPorRenovar(ColaPrioridadRenovaciones porRenovar) {
         Label h = new Label("Suscripciones por renovar");
         h.getStyleClass().add("card-title");
-        Label conteo = new Label(String.valueOf(porRenovar.size()));
+        Label conteo = new Label(String.valueOf(porRenovar.tamanio()));
         conteo.getStyleClass().addAll("badge", "badge-agotada");
         HBox izqHead = new HBox(9, h, conteo);
         izqHead.setAlignment(Pos.CENTER_LEFT);
@@ -195,10 +201,12 @@ public class InicioVista extends VBox {
         VBox card = new VBox(head);
         card.getStyleClass().add("list-card");
 
-        if (porRenovar.isEmpty()) {
+        if (porRenovar.estaVacia()) {
             card.getChildren().add(vacio("Todo en orden. Ninguna suscripción con saldo bajo."));
         } else {
-            for (Suscripcion s : porRenovar) {
+            // Se desencola en orden de prioridad (menor saldo primero).
+            while (!porRenovar.estaVacia()) {
+                Suscripcion s = porRenovar.desencolar();
                 Estudiante e = estudiantes.buscarPorId(s.getEstudianteId());
                 card.getChildren().add(filaPorRenovar(e, s));
             }

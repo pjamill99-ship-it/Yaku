@@ -1,13 +1,13 @@
 package com.yaku.service;
 
 import com.yaku.estructuras.CatalogoPaquetes;
+import com.yaku.estructuras.ColaPrioridadRenovaciones;
 import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Paquete;
 import com.yaku.model.Suscripcion;
 import com.yaku.repository.ISuscripcionRepository;
 
 import java.time.LocalDate;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
@@ -113,15 +113,21 @@ public class SuscripcionService {
 
     /**
      * Suscripciones con saldo bajo que conviene renovar: las no canceladas con
-     * {@code clasesRestantes <= UMBRAL_SALDO_BAJO} (incluye las AGOTADA),
-     * ordenadas de menor a mayor saldo.
+     * {@code clasesRestantes <= UMBRAL_SALDO_BAJO} (incluye las AGOTADA).
+     *
+     * Se filtran con un recorrido simple y se encolan en una
+     * {@link ColaPrioridadRenovaciones} (min-heap por clases restantes), de modo
+     * que al desencolar salen de la mas urgente (menos clases) a la menos urgente.
      */
-    public List<Suscripcion> listarConSaldoBajo() {
-        return repositorio.listarTodas().stream()
-                .filter(s -> s.getEstado() != EstadoSuscripcion.CANCELADA)
-                .filter(s -> s.getClasesRestantes() <= UMBRAL_SALDO_BAJO)
-                .sorted(Comparator.comparingInt(Suscripcion::getClasesRestantes))
-                .toList();
+    public ColaPrioridadRenovaciones listarConSaldoBajo() {
+        ColaPrioridadRenovaciones cola = new ColaPrioridadRenovaciones();
+        for (Suscripcion s : repositorio.listarTodas()) {
+            if (s.getEstado() != EstadoSuscripcion.CANCELADA
+                    && s.getClasesRestantes() <= UMBRAL_SALDO_BAJO) {
+                cola.encolar(s);
+            }
+        }
+        return cola;
     }
 
     /** Cancela la suscripcion del estudiante y anula su saldo de clases. */

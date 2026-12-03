@@ -79,6 +79,11 @@ public class EstudianteService {
         return ResultadoEliminacion.ELIMINADO;
     }
 
+    /** Cantidad de estudiantes registrados (tamanio del arbol indice). */
+    public int cantidad() {
+        return indicePorNombre.tamano();
+    }
+
     /** Devuelve el estudiante con ese id, o null si no existe. */
     public Estudiante buscarPorId(String id) {
         return repositorio.buscarPorId(id);

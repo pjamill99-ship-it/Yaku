@@ -1,5 +1,6 @@
 package com.yaku.view;
 
+import com.yaku.estructuras.ColaPrioridadRenovaciones;
 import com.yaku.estructuras.ListaEnlazadaAsistencias;
 import com.yaku.model.EstadoSuscripcion;
 import com.yaku.model.Estudiante;
@@ -351,17 +352,20 @@ public class ConsolaView {
         System.out.println("--- Reporte de suscripciones con saldo bajo (<= "
                 + SuscripcionService.UMBRAL_SALDO_BAJO + " clases) ---");
         try {
-            List<Suscripcion> lista = suscripcionService.listarConSaldoBajo();
-            if (lista.isEmpty()) {
+            ColaPrioridadRenovaciones cola = suscripcionService.listarConSaldoBajo();
+            int total = cola.tamanio();
+            if (cola.estaVacia()) {
                 System.out.println("No hay suscripciones con saldo bajo. Todo en orden.");
             } else {
-                for (Suscripcion s : lista) {
+                // Se desencola: sale primero la suscripcion con menos clases.
+                while (!cola.estaVacia()) {
+                    Suscripcion s = cola.desencolar();
                     Estudiante e = estudianteService.buscarPorId(s.getEstudianteId());
                     String nombre = (e != null) ? e.getNombre() + " " + e.getApellido() : "(estudiante desconocido)";
                     System.out.printf("[%s] %-22s | Clases restantes: %2d | Estado: %s%n",
                             s.getEstudianteId(), nombre, s.getClasesRestantes(), s.getEstado());
                 }
-                System.out.println("Total: " + lista.size() + " suscripcion(es) por renovar.");
+                System.out.println("Total: " + total + " suscripcion(es) por renovar.");
             }
         } catch (RepositorioException e) {
             System.out.println("Error al generar el reporte: " + e.getMessage());
